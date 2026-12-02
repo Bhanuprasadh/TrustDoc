@@ -1,0 +1,15 @@
+paper_id,title,authors,year,venue,doi,url,research_problem,methodology,datasets,metrics,key_findings,limitations,relevance,status
+P001,FUNSD,,2019,,,https://arxiv.org/abs/1905.13538,,,,,,,,Pending review
+P002,LayoutLM,,2020,,,https://arxiv.org/abs/1912.13318,,,,,,,,Pending review
+P003,DocVQA,,2021,,,https://arxiv.org/abs/2007.00398,,,,,,,,Pending review
+P004,LayoutLMv3,,2022,,,https://arxiv.org/abs/2204.08387,,,,,,,,Pending review
+P005,Donut,,2022,,,https://arxiv.org/abs/2111.15664,,,,,,,,Pending review
+P006,On Calibration of Modern Neural Networks,,2017,,,https://arxiv.org/abs/1706.04599,,,,,,,,Pending review
+P007,Selective Question Answering under Domain Shift,,2020,,,https://arxiv.org/abs/2006.09462,,,,,,,,Pending review
+P008,LoRA,,2022,,,https://arxiv.org/abs/2106.09685,,,,,,,,Pending review
+P009,MMDocRAG,,2025,,,https://doi.org/10.52202/085713-0619,,,,,,,,Pending review
+P010,AbstentionBench,,2025,,,https://papers.neurips.cc/paper_files/paper/2025/file/fb122bfc3f0127a94ded048b5b03496f-Paper-Datasets_and_Benchmarks_Track.pdf,,,,,,,,Pending review
+P011,DocScope,,2026,,,https://arxiv.org/abs/2605.08888,,,,,,,,Pending review
+P012,DocAttriBench,,2026,,,https://arxiv.org/abs/2609.20574,,,,,,,,Pending review
+P013,Benchmarking Visual LLMs Resilience to Unanswerable Questions,,2026,,,https://ojs.aaai.org/index.php/AAAI/article/download/37759/41721,,,,,,,,Pending review
+P014,M3Grounder,,2026,,,https://openaccess.thecvf.com/content/CVPR2026/papers/Venna_M3Grounder_Mask-Based_Multi-Span_and_Multi-Granular_Grounding_for_Document_QA_CVPR_2026_paper.pdf,,,,,,,,Pending review
