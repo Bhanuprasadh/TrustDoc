@@ -1,0 +1,23 @@
+name: FUNSD
+version: original-2019
+
+source: https://guillaumejaume.github.io/FUNSD/dataset.zip
+license_url: https://guillaumejaume.github.io/FUNSD/work/
+
+root: data/raw/funsd/dataset
+
+splits:
+  train: training_data
+  test: testing_data
+
+expected_documents:
+  train: 149
+  test: 50
+
+labels:
+  header: 0
+  question: 1
+  answer: 2
+  other: 3
+
+seed: 42
