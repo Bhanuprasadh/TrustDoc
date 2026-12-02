@@ -1,4 +1,3 @@
-
 import json
 from pathlib import Path
 
@@ -27,9 +26,7 @@ def main():
     # 1. Descriptive statistics
     statistics = frame.describe().T
 
-    statistics.to_csv(
-        METRICS / "funsd_feature_statistics.csv"
-    )
+    statistics.to_csv(METRICS / "funsd_feature_statistics.csv")
 
     # 2. Class distribution
     counts = np.bincount(y, minlength=4)
@@ -42,9 +39,7 @@ def main():
     ax.set_ylabel("Number of entities")
 
     fig.tight_layout()
-    fig.savefig(
-        FIGURES / "class_distribution.png", dpi=300
-    )
+    fig.savefig(FIGURES / "class_distribution.png", dpi=300)
     plt.close(fig)
 
     # 3. Feature distributions
@@ -56,9 +51,7 @@ def main():
 
     fig = plt.gcf()
     fig.tight_layout()
-    fig.savefig(
-        FIGURES / "feature_distributions.png", dpi=300
-    )
+    fig.savefig(FIGURES / "feature_distributions.png", dpi=300)
     plt.close(fig)
 
     # 4. Feature correlation matrix
@@ -73,18 +66,14 @@ def main():
         vmax=1,
     )
 
-    ax.set_xticks(
-        range(len(names)), names, rotation=90
-    )
+    ax.set_xticks(range(len(names)), names, rotation=90)
     ax.set_yticks(range(len(names)), names)
 
     fig.colorbar(image, ax=ax)
     ax.set_title("Training Feature Correlation Matrix")
 
     fig.tight_layout()
-    fig.savefig(
-        FIGURES / "feature_correlation.png", dpi=300
-    )
+    fig.savefig(FIGURES / "feature_correlation.png", dpi=300)
     plt.close(fig)
 
     # 5. Entity spatial distribution
@@ -109,9 +98,7 @@ def main():
     ax.legend()
 
     fig.tight_layout()
-    fig.savefig(
-        FIGURES / "spatial_distribution.png", dpi=300
-    )
+    fig.savefig(FIGURES / "spatial_distribution.png", dpi=300)
     plt.close(fig)
 
     # 6. Machine-readable summary
@@ -119,21 +106,12 @@ def main():
         "entities": len(y),
         "features": x.shape[1],
         "class_counts": {
-            label: int(count)
-            for label, count in zip(
-                LABELS, counts, strict=True
-            )
+            label: int(count) for label, count in zip(LABELS, counts, strict=True)
         },
-        "missing_values": int(
-            frame.isna().sum().sum()
-        ),
-        "empty_text_entities": int(
-            frame["is_empty_text"].sum()
-        ),
+        "missing_values": int(frame.isna().sum().sum()),
+        "empty_text_entities": int(frame["is_empty_text"].sum()),
         "constant_features": [
-            str(name)
-            for name in frame.columns
-            if frame[name].nunique() == 1
+            str(name) for name in frame.columns if frame[name].nunique() == 1
         ],
     }
 

@@ -1,0 +1,26 @@
+experiment_id: FUNSD-NUMPY-MLP-001
+
+dataset:
+  name: FUNSD
+  path: data/processed/funsd
+  split_config: configs/datasets/funsd_splits.json
+
+model:
+  input_dim: 20
+  hidden_dim1: 64
+  hidden_dim2: 32
+  output_dim: 4
+  seed: 42
+
+training:
+  epochs: 100
+  batch_size: 64
+  learning_rate: 0.01
+  seed: 42
+
+evaluation:
+  primary_metric: macro_f1
+  checkpoint_selection: validation_macro_f1
+
+output:
+  directory: artifacts/experiments/FUNSD-NUMPY-MLP-001
