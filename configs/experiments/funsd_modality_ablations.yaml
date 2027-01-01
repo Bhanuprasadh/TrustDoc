@@ -1,0 +1,47 @@
+experiment_group: FUNSD-MODALITY-ABLATIONS
+
+dataset:
+  name: FUNSD
+  raw_path: data/raw/funsd/dataset
+  processed_path: data/processed/funsd
+  ocr_cache_path: data/processed/funsd_ocr
+  split_config: configs/datasets/funsd_splits.json
+
+spatial_mlp:
+  experiment_id: FUNSD-SPATIAL-MLP-001
+  feature_count: 8
+  hidden_dim1: 64
+  hidden_dim2: 32
+  output_dim: 4
+  epochs: 100
+  batch_size: 64
+  learning_rate: 0.01
+  seeds: [42, 123, 456, 789, 1024]
+
+transformers:
+  seed: 42
+  epochs: 8
+  batch_size: 4
+  gradient_accumulation_steps: 1
+  layout_device: cpu
+  learning_rate: 5.0e-5
+  weight_decay: 0.01
+  max_length: 512
+  max_subwords: 470
+  context_overlap_words: 32
+
+  text_only:
+    experiment_id: FUNSD-TEXT-ONLY-DISTILBERT-001
+    model_name: distilbert-base-uncased
+
+  layout_no_image:
+    experiment_id: FUNSD-LAYOUTLMV3-NOIMG-001
+    model_name: microsoft/layoutlmv3-base
+
+  layout_multimodal:
+    experiment_id: FUNSD-LAYOUTLMV3-ORACLE-001
+    ocr_eval_experiment_id: FUNSD-LAYOUTLMV3-OCR-001
+    model_name: microsoft/layoutlmv3-base
+
+output:
+  directory: artifacts/experiments

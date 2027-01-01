@@ -52,3 +52,23 @@ Configuration: [funsd_ocr_extraction.yaml](file:///Users/bhanuprasadh/Desktop/KL
 
 - **OCR Overconfidence vs Exact Match**: While RapidOCR reports `0.9516` mean line confidence on validation (`low_conf_ratio = 0.0210`), exact normalized entity text match is `0.4059` (`ANLS = 0.8052`) and `5.43%` of non-empty entities (`78 / 1,485`) have no overlapping OCR detection.
 - **Implication**: Downstream models and TrustDoc reliability estimators cannot treat OCR confidence or OCR outputs as infallible; OCR-vs-oracle ablations in Phase 5 are empirically justified.
+
+## Phase 5 — NLP, LayoutLMv3 Modality Ablations & OCR Degradation
+
+Configuration: [funsd_modality_ablations.yaml](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/configs/experiments/funsd_modality_ablations.yaml) (`N = 1,517` validation entities across `30` documents; `50` test documents untouched).
+
+| Experiment ID | Model / Modality | Params | Val Acc | Macro F1 | ECE (10 bins) | Brier | AURC | High-Conf Errors (>=0.9) | Train (s) | Inf (ms/doc) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `FUNSD-SPATIAL-MLP-001` | TorchMLP (8 spatial, seed 42 / 5-seed) | 2,788 | 0.6249 (0.6177±0.0044) | 0.5096 (0.5076±0.0036) | 0.0346 (0.0368±0.0107) | 0.5145 | 0.2626 (0.2788±0.0119) | 5 | 2.05 | <0.01 |
+| `FUNSD-TEXT-ONLY-DISTILBERT-001` | DistilBERT (text-only doc context) | 66.37M | 0.7554 | 0.6617 | 0.1284 | 0.3871 | 0.1268 | 158 | 213.67 (MPS) | 39.52 |
+| `FUNSD-LAYOUTLMV3-NOIMG-001` | LayoutLMv3 (text + 2D layout, blank img) | 125.33M | **0.8438** | **0.7800** | 0.0679 | **0.2253** | **0.0518** | 71 | 1,257.40 (CPU) | 203.10 |
+| `FUNSD-LAYOUTLMV3-ORACLE-001` | LayoutLMv3 (multimodal oracle) | 125.33M | 0.8392 | 0.7704 | 0.0661 | 0.2474 | 0.0609 | 85 | 1,234.27 (CPU) | 199.73 |
+| `FUNSD-LAYOUTLMV3-OCR-001` | LayoutLMv3 (multimodal + RapidOCR) | 125.33M | 0.7818 | 0.7312 | 0.0945 | 0.3329 | 0.0994 | 104 | — (eval) | 250.91 |
+
+### Key Modality & Reliability Findings (`H1` & `H4`)
+
+1. **Multimodal Layout Dominates (`H1`)**: Adding 2D layout representations (`LayoutLMv3`) improved validation Macro F1 from `0.5096` (spatial-only) and `0.6617` (text-only DistilBERT) to `0.7800` / `0.7704`, while reducing selective risk (`AURC`) from `0.1268` to `0.0518` / `0.0609`.
+2. **Transformer Overconfidence (`Guo et al.`)**: Fine-tuning 66M-parameter DistilBERT on 119 documents caused severe overconfidence (`mean confidence = 0.8816` vs `0.7554` accuracy, `ECE = 0.1284`, `158` errors at confidence `>= 0.9`).
+3. **Real OCR Degradation (`Oracle -> RapidOCR`)**: Switching `LayoutLMv3` from oracle text/boxes to `RapidOCR` reduced accuracy by `-5.74` points (`0.8392` → `0.7818`) and Macro F1 by `-0.0392` (`0.7704` → `0.7312`), while increasing `ECE` by `+43%` (`0.0661` → `0.0945`), `AURC` by `+63%` (`0.0609` → `0.0994`), and high-confidence errors (`85` → `104`).
+4. **Blank vs Real Image**: With 119 training forms and 8 epochs, blank-image `LayoutLMv3` (`0.7800` F1) slightly edged out real-image `LayoutLMv3` (`0.7704` F1), indicating raw scan pixels add variance at small sample sizes when oracle boxes are provided.
+5. **Apple M1 Hardware Profile (`H4`)**: `DistilBERT` trained on M1 MPS (`213.7s`), whereas 125M-parameter `LayoutLMv3` (512 text + 197 image tokens) exceeded M1 Metal command-buffer memory (`kIOGPUCommandBufferCallbackErrorOutOfMemory`) on MPS and required CPU execution (`~1,234s` train, `~200–251 ms/doc` inference).

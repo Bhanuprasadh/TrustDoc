@@ -35,3 +35,9 @@
 - **Context**: `tesseract` is not installed on the local environment and relying on external system binaries complicates reproducibility across `uv sync` environments.
 - **Decision**: Adopt `rapidocr-onnxruntime` (PP-OCR ONNX models + OpenCV) inside `src/trustdoc/ocr/` paired with deterministic image-quality metrics (`laplacian_variance`, `mean_intensity`, `contrast_std`, `foreground_ratio`) and synthetic degradation helpers in `src/trustdoc/preprocessing/`.
 - **Rationale**: Pure `uv` wheel installation, fast Apple Silicon CPU inference (`~1.1–1.2s/page`), and native line-level confidence scores + polygons needed for downstream reliability fusion.
+
+## RD-0007: Whole-Document Chunking & CPU Fallback for LayoutLMv3 on Apple M1
+- **Status**: Accepted (`2027-01-01`)
+- **Context**: Many FUNSD forms exceed 512 subwords, and `microsoft/layoutlmv3-base` (125M params + 197 ViT patch tokens) triggered `kIOGPUCommandBufferCallbackErrorOutOfMemory` on Apple M1 MPS even at `batch_size=1` during training.
+- **Decision**: (1) Use sliding-window word chunking with left-context overlap (`max_subwords=470`, `overlap=32`) and entity-level logit pooling so 100% of validation entities (`N=1,517`) are evaluated without truncation; (2) run `DistilBERT` on MPS and `LayoutLMv3` on Apple Silicon CPU (`batch_size=4`), documenting the memory/latency envelope for `H4`.
+- **Rationale**: Ensures zero dropped entities, reproducible apples-to-apples comparisons against tabular baselines, and empirical hardware grounding for lightweight `LoRA`/distillation optimization in Phase 10.

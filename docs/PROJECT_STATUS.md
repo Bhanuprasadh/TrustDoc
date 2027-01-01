@@ -2,16 +2,16 @@
 
 **Last Updated:** 2027-01-01  
 **Active Branch:** `main`  
-**Overall Stage:** Phase 4 Complete (Document Quality & RapidOCR Baseline Cached; Phase 5 NLP & Layout-Aware Understanding Next)
+**Overall Stage:** Milestone M5 / Phase 5 Complete (Modality Ablations & OCR Degradation Quantified; Phase 6–7 Evidence Retrieval & Document QA Next)
 
 ## Verification Health
 
 | Check | Command | Status | Scope |
 |---|---|---|---|
-| Unit Tests | `uv run pytest -v` | Passing (162/162) | `tests/unit/` (20 files) |
+| Unit Tests | `uv run pytest -v` | Passing (165/165) | `tests/unit/` (21 files) |
 | Integration Tests | — | Not started | `tests/integration/` empty |
 | Linter | `uv run ruff check .` | Passing | Full repo |
-| Type Checker | `uv run mypy src` | Passing (0 errors) | 38 source files |
+| Type Checker | `uv run mypy src` | Passing (0 errors) | 42 source files |
 
 ## Dataset & Split Status
 
@@ -33,8 +33,9 @@
 6. Shared Pydantic schemas and reusable evaluation, calibration (ECE, Brier, NLL), selective prediction (risk-coverage, AURC), plotting, and multi-seed aggregation modules (`src/trustdoc/schemas/`, `src/trustdoc/evaluation/`), plus 5-seed baseline benchmark (`scripts/22_run_multiseed_baselines.py`).
 7. Systematic literature review of 14 core papers (`P001`–`P014` in `research/literature_review/papers.csv` and `notes.md`) and locked research gap (`research/research_gap/gap_analysis.md`, `RD-0005`).
 8. Document image quality & synthetic degradation (`src/trustdoc/preprocessing/`), self-contained `RapidOCRExtractor` (`src/trustdoc/ocr/`), cached FUNSD train/val OCR (`data/processed/funsd_ocr/`), and OCR-vs-FUNSD ground-truth evaluation (`FUNSD-OCR-001`).
+9. Controlled NLP & layout modality pipeline (`src/trustdoc/datasets/funsd_entities.py`, `src/trustdoc/models/transformers/`): Spatial-Only MLP (`0.5096` F1), Text-Only DistilBERT (`0.6617` F1), LayoutLMv3 blank-image (`0.7800` F1), LayoutLMv3 multimodal oracle (`0.7704` F1), and LayoutLMv3 + RapidOCR (`0.7312` F1, `AURC 0.0994`).
 
 ## Active Blockers & Gaps
 
-- **Shared Validation/Calibration Split**: Current validation runs evaluate calibration on the same 30-document validation set used for MLP early stopping (separate calibration fold / cross-validation needed for learned calibrators).
-- **Remaining TrustDoc Pipeline**: Pretrained NLP/layout models (`LayoutLMv3`), evidence retrieval, document QA, learned calibration, uncertainty estimation, evidence verification, and 3-way `ANSWER / REVIEW / ABSTAIN` decision logic are not yet implemented.
+- **Shared Validation/Calibration Split**: Current validation runs evaluate calibration on the same 30-document validation set used for early stopping (separate calibration fold / cross-validation needed for learned calibrators).
+- **Remaining TrustDoc Pipeline**: Evidence retrieval, document QA (answerable + unanswerable benchmarks), learned calibration, uncertainty estimation, evidence verification, and 3-way `ANSWER / REVIEW / ABSTAIN` decision logic are next.

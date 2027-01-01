@@ -74,3 +74,14 @@
 - Implemented `RapidOCRExtractor`, reading-order sorting, and OCR-vs-FUNSD alignment/ANLS evaluation in `src/trustdoc/ocr/`.
 - Extracted and cached OCR for `119` train (`0.9611` entity recall, `0.7857` ANLS) and `30` validation (`0.9457` entity recall, `0.8052` ANLS, `0.4059` exact match despite `0.9516` mean OCR confidence) documents while keeping the `50` test documents untouched.
 - Expanded unit tests to 162 passing tests (`tests/unit/test_preprocessing_and_ocr.py`).
+
+## Phase 5 — NLP & Layout-Aware Modality Ablations + OCR Degradation
+
+- Added `transformers==5.27.1` and built `src/trustdoc/datasets/funsd_entities.py` and `src/trustdoc/models/transformers/` with sliding-window chunking (`max_subwords=470`, `overlap=32`) and entity-level logit pooling across all 1,517 validation entities.
+- Executed controlled `H1` modality ablations (`scripts/24_run_modality_ablations.py`):
+  - Spatial-Only MLP (`FUNSD-SPATIAL-MLP-001`): `0.5076 ± 0.0036` 5-seed Macro F1 (`AURC 0.2788`).
+  - Text-Only DistilBERT (`FUNSD-TEXT-ONLY-DISTILBERT-001`): `0.6617` Macro F1, `0.1268` AURC, severe overconfidence (`ECE 0.1284`, `158` high-confidence errors).
+  - LayoutLMv3 blank-image (`FUNSD-LAYOUTLMV3-NOIMG-001`): `0.7800` Macro F1, `0.8438` Acc, `0.0518` AURC.
+  - LayoutLMv3 multimodal oracle (`FUNSD-LAYOUTLMV3-ORACLE-001`): `0.7704` Macro F1, `0.8392` Acc, `0.0609` AURC.
+  - LayoutLMv3 + cached RapidOCR (`FUNSD-LAYOUTLMV3-OCR-001`): `0.7312` Macro F1 (`-0.0392`), `0.7818` Acc (`-5.74%`), `ECE 0.0945` (`+43%`), `AURC 0.0994` (`+63%`).
+- Expanded unit tests to 165 passing tests (`tests/unit/test_funsd_entities_and_transformers.py`).
