@@ -44,3 +44,7 @@ Document Input (Image PNG + Query)
 - `verification/` & `core/`: Question/answer region matching, spatial alignment, batch NLI verification (`extract_verification_signals_batch`), temperature scaling, OOF `GroupKFold` reliability estimation, and 3-way policy logic.
 - `evaluation/`: Classification, calibration (`ECE`, `Brier`, `NLL`), selective risk (`AURC`, `Risk@Cov`), confusion/reliability plotting, and multi-seed aggregation.
 - `pipeline.py` & `cli.py`: Production-oriented `TrustDocPipeline` inference orchestration, visual overlay renderer, and `trustdoc` CLI entrypoint.
+- `db/` (`models.py`, `session.py`): SQLAlchemy 2.0 ORM supporting local SQLite by default and PostgreSQL via `TRUSTDOC_DATABASE_URL`.
+- `services/` (`inference.py`, `documents.py`, `evaluations.py`): Decoupled application service layer keeping PDF rendering, background OCR, model inference, and artifact analytics strictly separate from API routing.
+- `api/` (`app.py`, `routes.py`): FastAPI REST server (`trustdoc-api`) exposing `/api/health`, `/api/documents`, `/api/documents/upload`, `/api/documents/{id}/pages/{p}`, `/api/documents/{id}/qa`, and `/api/experiments/overview`.
+- `frontend/`: Standalone React + TypeScript + Vite + Tailwind CSS + shadcn/ui workstation (`DocumentSidebar`, `DocumentCanvas` with interactive bounding-box overlays, `TrustInspector` 14-signal breakdown, and Recharts `EvaluationDashboard`).

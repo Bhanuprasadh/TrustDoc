@@ -10,7 +10,9 @@
 - **Zero-Overhead Mergeable LoRA (`r=8`)**: Pure-PyTorch LoRA reduces trainable parameters to `0.23%–0.24%` (`<= 6e-6` merge diff) and cuts `DistilBERT` overconfidence (`ECE 0.1284 -> 0.0242`).
 - **End-to-End Inference & CLI**: Unified `TrustDocPipeline` ([pipeline.py](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/src/trustdoc/pipeline.py)) and `trustdoc` CLI ([cli.py](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/src/trustdoc/cli.py)) with visual evidence overlays (`~1.6–2.6s` per query on Apple Silicon CPU).
 
-## Quickstart & Verification
+## Quickstart & Full-Stack Application
+
+### Backend API & Research Pipeline (`uv`)
 
 ```bash
 uv sync
@@ -18,8 +20,21 @@ uv run mypy src
 uv run ruff check .
 uv run pytest -v
 
-# Run end-to-end inference demo on a scanned form image
-uv run trustdoc --image data/raw/funsd/dataset/training_data/images/0000971160.png --question "What is the DATE?"
+# Start FastAPI backend server (http://127.0.0.1:8000)
+# Optional PostgreSQL: export TRUSTDOC_DATABASE_URL="postgresql+psycopg://user:pass@localhost:5432/trustdoc"
+uv run trustdoc-api
+
+# Or run CLI demo directly without starting the web app
+uv run trustdoc --image data/raw/funsd/dataset/testing_data/images/83823750.png --question "What is the Sender Voice Number?"
+```
+
+### Frontend Workstation (`npm`)
+
+```bash
+cd frontend
+npm install
+npm run build
+npm run dev   # Opens Vite UI at http://localhost:5173 proxied to /api -> :8000
 ```
 
 ## Repository Navigation

@@ -1,0 +1,196 @@
+from io import BytesIO
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from fastapi.testclient import TestClient
+from PIL import Image, ImageDraw
+
+from trustdoc.api import create_app
+from trustdoc.core import ALL_SIGNAL_COLUMNS, MultiSignalReliabilityEstimator
+from trustdoc.ocr import RapidOCRExtractor
+from trustdoc.pipeline import TrustDocPipeline
+from trustdoc.schemas import QAPrediction
+from trustdoc.services import InferenceService
+from trustdoc.verification import NLIVerifier
+
+
+def _make_fake_inference_service() -> InferenceService:
+    rng = np.random.default_rng(7)
+    rows = []
+    targets = []
+    for i in range(60):
+        pos = i % 3 == 0
+        high_conf_hallucination = i % 3 == 1
+        noise = float(rng.normal(0.0, 0.05))
+        rows.append(
+            {
+                "raw_confidence": float(np.clip((0.95 if (pos or high_conf_hallucination) else 0.15) + noise, 0.01, 0.99)),
+                "score_margin_sigmoid": float(np.clip((0.90 if (pos or high_conf_hallucination) else 0.10) + noise, 0.01, 0.99)),
+                "has_answer": 1.0 if (pos or high_conf_hallucination) else 0.0,
+                "question_token_coverage": float(np.clip((0.95 if pos else 0.05) + noise, 0.0, 1.0)),
+                "question_char_similarity": float(np.clip((0.90 if pos else 0.15) + noise, 0.0, 1.0)),
+                "answer_region_match": float(np.clip((0.95 if pos else 0.15) + noise, 0.0, 1.0)),
+                "qa_spatial_proximity": float(np.clip((0.85 if pos else 0.05) + noise, 0.0, 1.0)),
+                "same_row_or_column": 1.0 if pos else 0.0,
+                "nli_entailment": float(np.clip((0.88 if pos else 0.05) + noise, 0.0, 1.0)),
+                "nli_contradiction": float(np.clip((0.04 if pos else 0.80) + noise, 0.0, 1.0)),
+                "nli_support_margin": float(np.clip((0.84 if pos else -0.75) + noise, -1.0, 1.0)),
+                "mean_ocr_confidence": float(np.clip(0.95 + 0.02 * noise, 0.5, 1.0)),
+                "low_conf_ratio": float(np.clip(0.02 + abs(noise), 0.0, 1.0)),
+                "normalized_sharpness": float(rng.uniform(0.05, 0.95)),
+            }
+        )
+        targets.append(1 if pos else 0)
+
+    estimator = MultiSignalReliabilityEstimator(ALL_SIGNAL_COLUMNS, c=10.0).fit(
+        pd.DataFrame(rows), np.asarray(targets)
+    )
+
+    def mock_ocr_callable(_img_array):
+        return (
+            [
+                ([[20, 40], [180, 40], [180, 70], [20, 70]], "Invoice Date:", 0.96),
+                ([[200, 40], [340, 40], [340, 70], [200, 70]], "2027-01-01", 0.97),
+            ],
+            [0.01],
+        )
+
+    ocr_extractor = RapidOCRExtractor(ocr_callable=mock_ocr_callable)
+    nli_verifier = NLIVerifier(
+        score_callable=lambda pairs: [
+            (0.92, 0.03) if "Invoice Date" in hyp else (0.05, 0.80) for _, hyp in pairs
+        ]
+    )
+    pipeline = TrustDocPipeline(
+        reliability_estimator=estimator,
+        ocr_extractor=ocr_extractor,
+        qa_model=object(),
+        nli_verifier=nli_verifier,
+    )
+
+    def mock_qa(ex, retrieved, _w, _h):
+        if "Invoice Date" in ex.question:
+            return QAPrediction(
+                example_id=ex.example_id,
+                document_id=ex.document_id,
+                question=ex.question,
+                predicted_answer="2027-01-01",
+                confidence=0.96,
+                score_margin=3.1,
+                retrieved_regions=retrieved,
+                latency_ms=4.0,
+            )
+        return QAPrediction(
+            example_id=ex.example_id,
+            document_id=ex.document_id,
+            question=ex.question,
+            predicted_answer="HALLUCINATION",
+            confidence=0.95,
+            score_margin=2.5,
+            retrieved_regions=retrieved,
+            latency_ms=4.0,
+        )
+
+    return InferenceService(
+        estimator_path=Path("artifacts/models/trustdoc_reliability_rapidocr.joblib"),
+        ocr_extractor=ocr_extractor,
+        pipeline=pipeline,
+        qa_callable=mock_qa,
+    )
+
+
+def _create_sample_png_bytes() -> bytes:
+    img = Image.new("RGB", (400, 200), (255, 255, 255))
+    draw = ImageDraw.Draw(img)
+    draw.text((20, 40), "Invoice Date: 2027-01-01", fill=(0, 0, 0))
+    buf = BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _create_sample_pdf_bytes() -> bytes:
+    p1 = Image.new("RGB", (400, 200), (255, 255, 255))
+    p2 = Image.new("RGB", (400, 200), (245, 245, 245))
+    buf = BytesIO()
+    p1.save(buf, format="PDF", save_all=True, append_images=[p2])
+    return buf.getvalue()
+
+
+def test_api_upload_pdf_image_qa_and_experiments(tmp_path: Path):
+    app = create_app(
+        storage_dir=tmp_path / "storage",
+        inference_service=_make_fake_inference_service(),
+        experiments_root=Path("artifacts/experiments"),
+        seed_samples=False,
+    )
+    client = TestClient(app)
+
+    health = client.get("/api/health")
+    assert health.status_code == 200
+    assert health.json()["status"] == "ok"
+    assert health.json()["database_backend"] == "sqlite"
+
+    # Reject unsupported format cleanly
+    bad_up = client.post(
+        "/api/documents/upload",
+        files={"file": ("malware.exe", b"xyz", "application/octet-stream")},
+    )
+    assert bad_up.status_code == 400
+
+    # Upload a 2-page PDF and verify page rendering & OCR lines
+    pdf_resp = client.post(
+        "/api/documents/upload",
+        files={"file": ("invoice_packet.pdf", _create_sample_pdf_bytes(), "application/pdf")},
+    )
+    assert pdf_resp.status_code == 202
+    pdf_doc_id = pdf_resp.json()["id"]
+
+    pdf_detail = client.get(f"/api/documents/{pdf_doc_id}")
+    assert pdf_detail.status_code == 200
+    assert pdf_detail.json()["document"]["status"] == "ready"
+    assert pdf_detail.json()["document"]["page_count"] == 2
+
+    page_2_ocr = client.get(f"/api/documents/{pdf_doc_id}/pages/2")
+    assert page_2_ocr.status_code == 200
+    assert len(page_2_ocr.json()["lines"]) == 2
+
+    img_resp = client.get(f"/api/documents/{pdf_doc_id}/pages/1/image")
+    assert img_resp.status_code == 200
+    assert img_resp.headers["content-type"] == "image/png"
+
+    # Upload PNG and ask answerable + unanswerable questions
+    png_resp = client.post(
+        "/api/documents/upload",
+        files={"file": ("scan.png", _create_sample_png_bytes(), "image/png")},
+    )
+    assert png_resp.status_code == 202
+    png_doc_id = png_resp.json()["id"]
+
+    qa_ok = client.post(
+        f"/api/documents/{png_doc_id}/qa",
+        json={"question": "What is the Invoice Date?", "page_number": 1},
+    )
+    assert qa_ok.status_code == 200
+    assert qa_ok.json()["decision"] == "ANSWER"
+    assert qa_ok.json()["predicted_answer"] == "2027-01-01"
+    assert qa_ok.json()["anchor_box"] is not None
+    assert qa_ok.json()["answer_box"] is not None
+
+    qa_abstain = client.post(
+        f"/api/documents/{png_doc_id}/qa",
+        json={"question": "What is the Steel Tips?", "page_number": 1},
+    )
+    assert qa_abstain.status_code == 200
+    assert qa_abstain.json()["decision"] == "ABSTAIN"
+    assert qa_abstain.json()["predicted_answer"] == ""
+
+    # Experiments endpoint returns real held-out test results when artifacts exist
+    exp_resp = client.get("/api/experiments/overview")
+    assert exp_resp.status_code == 200
+    assert "selective_test_rapidocr" in exp_resp.json()
+
+    # Delete uploaded doc cleanly
+    del_resp = client.delete(f"/api/documents/{png_doc_id}")
+    assert del_resp.status_code == 204
+    assert client.get(f"/api/documents/{png_doc_id}").status_code == 404

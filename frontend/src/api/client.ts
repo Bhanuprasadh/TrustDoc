@@ -1,0 +1,66 @@
+import type {
+  DocumentDetailResponse,
+  DocumentPageOCRResponse,
+  DocumentSummary,
+  ExperimentOverviewResponse,
+  HealthResponse,
+  QARequest,
+  QAResponse,
+} from '@/types/api'
+
+const API_BASE = import.meta.env.VITE_API_BASE ?? ''
+
+async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_BASE}${url}`, init)
+  if (!response.ok) {
+    let detail = `HTTP ${response.status}`
+    try {
+      const payload = (await response.json()) as { detail?: string }
+      if (payload.detail) detail = payload.detail
+    } catch {
+      // Keep default status text when body is empty/non-JSON
+    }
+    throw new Error(detail)
+  }
+  if (response.status === 204) {
+    return undefined as T
+  }
+  return (await response.json()) as T
+}
+
+export const trustdocApi = {
+  getHealth: (): Promise<HealthResponse> => requestJson<HealthResponse>('/api/health'),
+
+  listDocuments: (): Promise<DocumentSummary[]> =>
+    requestJson<DocumentSummary[]>('/api/documents'),
+
+  uploadDocument: (file: File): Promise<DocumentSummary> => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return requestJson<DocumentSummary>('/api/documents/upload', {
+      method: 'POST',
+      body: formData,
+    })
+  },
+
+  getDocumentDetail: (docId: string): Promise<DocumentDetailResponse> =>
+    requestJson<DocumentDetailResponse>(`/api/documents/${docId}`),
+
+  deleteDocument: (docId: string): Promise<void> =>
+    requestJson<void>(`/api/documents/${docId}`, { method: 'DELETE' }),
+
+  getPageOCR: (docId: string, pageNumber: number): Promise<DocumentPageOCRResponse> =>
+    requestJson<DocumentPageOCRResponse>(`/api/documents/${docId}/pages/${pageNumber}`),
+
+  pageImageUrl: (imageUrl: string): string => `${API_BASE}${imageUrl}`,
+
+  askQuestion: (docId: string, payload: QARequest): Promise<QAResponse> =>
+    requestJson<QAResponse>(`/api/documents/${docId}/qa`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  getExperimentsOverview: (): Promise<ExperimentOverviewResponse> =>
+    requestJson<ExperimentOverviewResponse>('/api/experiments/overview'),
+}

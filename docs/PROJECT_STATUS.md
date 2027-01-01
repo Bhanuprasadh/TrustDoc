@@ -8,9 +8,10 @@
 
 | Check | Command | Status | Scope |
 |---|---|---|---|
-| Unit & Integration Tests | `uv run pytest -v` | Passing (`175/175`) | `tests/unit/` + `tests/integration/` |
+| Unit & Integration Tests | `uv run pytest -v` | Passing (`176/176`) | `tests/unit/` + `tests/integration/` |
 | Linter | `uv run ruff check .` | Passing | Full repo |
-| Type Checker | `uv run mypy src` | Passing (0 errors) | 59 source files |
+| Type Checker | `uv run mypy src` | Passing (0 errors) | 71 source files |
+| Frontend Build & Lint | `npm --prefix frontend run build && lint` | Passing (0 errors) | React + TS + Vite |
 
 ## Dataset & Split Status
 
@@ -38,6 +39,7 @@
 12. Resource-Efficient `LoRA` & End-to-End System (`src/trustdoc/models/transformers/lora.py`, `src/trustdoc/pipeline.py`, `src/trustdoc/cli.py`): `0.23%–0.24%` trainable params with exact weight merging, `TrustDocPipeline` + `trustdoc` CLI + overlay rendering, and integration tests (`tests/integration/`).
 13. Locked Held-Out Test Evaluation & Error Analysis (`scripts/29_run_final_test_evaluation.py`, `FUNSD-FINAL-TEST-001`, `research/error_analysis/funsd_test_error_analysis.md`): evaluated entity classification (`0.7923` Oracle / `0.7335` RapidOCR F1), RapidOCR (`95.07%` recall, `0.7668` ANLS), retrieval (`0.4675` R@5), Document QA (`0.5648` Oracle / `0.4414` RapidOCR ANLS), and frozen `TrustDoc` selective reliability (`0.0154` / `0.0275` ECE, `0.3062` / `0.4206` AURC, `0.55%` unans leak in RapidOCR `ANSWER` bucket).
 14. Publication Manuscript & M.Tech Thesis (`research/paper/manuscript.md`, `research/thesis/thesis.md`): complete peer-reviewed paper and full thesis synthesizing all theoretical formulations, baselines, ablations, locked held-out test benchmarks, qualitative error analysis, and Apple Silicon profiling.
+15. Full-Stack TrustDoc Web Application (`src/trustdoc/{db,services,api}/`, `frontend/`): FastAPI backend with SQLAlchemy 2.0 (SQLite default + `TRUSTDOC_DATABASE_URL` PostgreSQL support), PDF/image ingestion (`pypdfium2`), background OCR processing, decoupled `InferenceService`/`DocumentService`/`EvaluationService`, interactive React + TypeScript + Vite + Tailwind + shadcn/ui workbench with OCR/evidence box overlays and live Recharts evaluation lab.
 
 ## Active Blockers & Gaps
 

@@ -94,6 +94,8 @@ class TrustDocPipeline:
         document_id: str | None = None,
         cached_ocr: OCRDocumentResult | None = None,
         qa_callable: Callable[[QAExample, list[RetrievedRegion], int, int], QAPrediction] | None = None,
+        tau_low: float | None = None,
+        tau_high: float | None = None,
     ) -> PipelineResponse:
         """Run OCR, QA, grounding verification, NLI, and selective decision policy."""
         latencies: dict[str, float] = {}
@@ -113,6 +115,8 @@ class TrustDocPipeline:
             image_height=ocr_doc.height,
             prior_latencies=latencies,
             qa_callable=qa_callable,
+            tau_low=tau_low,
+            tau_high=tau_high,
         )
 
     def run_on_regions(
@@ -125,6 +129,8 @@ class TrustDocPipeline:
         image_height: int,
         prior_latencies: dict[str, float] | None = None,
         qa_callable: Callable[[QAExample, list[RetrievedRegion], int, int], QAPrediction] | None = None,
+        tau_low: float | None = None,
+        tau_high: float | None = None,
     ) -> PipelineResponse:
         """Execute QA, evidence grounding, NLI verification, and 3-way selective policy."""
         latencies = dict(prior_latencies or {})
@@ -191,11 +197,13 @@ class TrustDocPipeline:
 
         sig_df = pd.DataFrame([signals.model_dump()])
         reliability_score = float(self.reliability_estimator.predict_proba(sig_df)[0])
+        effective_low = self.tau_low if tau_low is None else tau_low
+        effective_high = self.tau_high if tau_high is None else tau_high
         decision: DecisionOutcome = apply_selective_policy(
             reliability_score,
             has_answer=bool(has_ans > 0.5),
-            tau_low=self.tau_low,
-            tau_high=self.tau_high,
+            tau_low=effective_low,
+            tau_high=effective_high,
         )
         reasons = explain_signals(signals)
         latencies["reliability_policy_ms"] = (perf_counter() - t3) * 1000.0
