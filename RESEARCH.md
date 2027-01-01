@@ -54,9 +54,10 @@ All experiments must be reproducible. Results must be obtained through actual ex
 
 ## Current Status
 
-- Development environment initialized.
-- Foundational dependencies installed.
-- Five environment tests passed.
-- Literature review pending.
-- Research gap unverified.
-- Experimental evaluation pending.
+See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) and [docs/EXPERIMENT_LOG.md](docs/EXPERIMENT_LOG.md) for live repository status and baseline results.
+
+- Development environment and modular `src/trustdoc/` package initialized (`uv`, `pytest`, `ruff`, `mypy`).
+- FUNSD dataset validated (SHA256 verified, 119/30/50 document-level split, 20 standardized features).
+- Oracle entity classification baselines executed (`FUNSD-LOGREG-001`, `FUNSD-RF-001`, `FUNSD-NUMPY-MLP-001`, `FUNSD-TORCH-MLP-001`, `FUNSD-TORCH-MLP-WEIGHTED-001`).
+- Literature review (`research/literature_review/papers.csv`) and research gap validation pending.
+- OCR, NLP/layout-aware models, document QA, evidence verification, and core trustworthiness methods pending.

@@ -1,3 +1,4 @@
+import argparse
 import json
 from pathlib import Path
 
@@ -23,7 +24,11 @@ LABELS = ["header", "question", "answer", "other"]
 
 
 def main():
-    config = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", type=Path, default=CONFIG)
+    args = parser.parse_args()
+
+    config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
 
     root = Path(config["dataset"]["path"])
     output = Path(config["output"]["directory"])

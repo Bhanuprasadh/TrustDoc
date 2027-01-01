@@ -42,14 +42,14 @@ def gradient_check(
 
                 numerical[index] = (positive - negative) / (2 * epsilon)
 
-            difference = np.linalg.norm(analytical[name] - numerical)
+            difference = float(np.linalg.norm(analytical[name] - numerical))
 
             denominator = max(
-                np.linalg.norm(analytical[name]) + np.linalg.norm(numerical),
+                float(np.linalg.norm(analytical[name]) + np.linalg.norm(numerical)),
                 1e-12,
             )
 
-            errors[name] = float(difference / denominator)
+            errors[name] = difference / denominator
 
     finally:
         model.params = original_params

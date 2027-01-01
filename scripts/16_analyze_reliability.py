@@ -1,3 +1,4 @@
+import argparse
 import json
 from pathlib import Path
 
@@ -11,7 +12,12 @@ LABELS = ["header", "question", "answer", "other"]
 
 
 def main():
-    data = pd.read_csv(OUTPUT / "validation_predictions.csv")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", type=Path, default=OUTPUT)
+    args = parser.parse_args()
+    output = args.output
+
+    data = pd.read_csv(output / "validation_predictions.csv")
 
     probabilities = data[[f"probability_{label}" for label in LABELS]].to_numpy()
 
@@ -80,7 +86,7 @@ def main():
     calibration = pd.DataFrame(calibration_records)
 
     calibration.to_csv(
-        OUTPUT / "calibration_bins.csv",
+        output / "calibration_bins.csv",
         index=False,
     )
 
@@ -107,7 +113,7 @@ def main():
     selective = pd.DataFrame(records)
 
     selective.to_csv(
-        OUTPUT / "risk_coverage.csv",
+        output / "risk_coverage.csv",
         index=False,
     )
 
@@ -123,7 +129,7 @@ def main():
         "high_confidence_errors": int((high_confidence & ~correct).sum()),
     }
 
-    (OUTPUT / "reliability.json").write_text(
+    (output / "reliability.json").write_text(
         json.dumps(metrics, indent=2),
         encoding="utf-8",
     )
@@ -174,7 +180,7 @@ def main():
     fig.tight_layout()
 
     fig.savefig(
-        OUTPUT / "figures/reliability_diagram.png",
+        output / "figures/reliability_diagram.png",
         dpi=300,
     )
 
@@ -200,7 +206,7 @@ def main():
     fig.tight_layout()
 
     fig.savefig(
-        OUTPUT / "figures/risk_coverage.png",
+        output / "figures/risk_coverage.png",
         dpi=300,
     )
 

@@ -1,0 +1,46 @@
+# TrustDoc — Unified Development Roadmap
+
+This document is the single source of truth for project phases and milestones.  
+Status legend: `[x]` completed, `[-]` partially completed / in progress, `[ ]` pending.
+
+## Milestone Map
+
+| Milestone | Scope | Phase(s) | Status |
+|---|---|---|---|
+| **M1** | Repository, tooling, and initial audit | Phase 0 | `[x]` |
+| **M2** | Literature review & research gap locking | Continuous / M2 | `[ ]` |
+| **M3** | Dataset validation, splits, EDA & tabular feature pipeline | Phase 1 | `[x]` |
+| **M4** | Scratch ANN, PyTorch equivalence & classical baselines | Phase 2–3 | `[x]` |
+| **M5** | Document preprocessing, OCR & NLP/layout-aware understanding | Phase 4–5 | `[ ]` |
+| **M6** | Evidence retrieval & grounding | Phase 6 | `[ ]` |
+| **M7** | Document question answering (extractive/generative) | Phase 7 | `[ ]` |
+| **M8** | Evidence alignment & claim verification | Phase 8 | `[ ]` |
+| **M9** | Uncertainty estimation, calibration & selective answering | Phase 9 | `[ ]` |
+| **M10** | Robustness & out-of-distribution evaluation | Phase 9 / 12 | `[ ]` |
+| **M11** | Resource-efficient optimization & profiling | Phase 10 | `[ ]` |
+| **M12** | Integrated end-to-end TrustDoc system & demo app | Phase 11 | `[ ]` |
+| **M13** | Comprehensive ablations, research paper & M.Tech thesis | Phase 12–14 | `[ ]` |
+
+## Detailed Phase Checklist
+
+- [x] **Phase 0 — Initialization and research foundation** (`uv`, `pytest`, `ruff`, `mypy`, Git/GitHub, initial research docs).
+- [x] **Phase 1 — FUNSD dataset exploration & preprocessing** (SHA256 verification, structural validation, 119/30/50 split, 20-feature extraction, train-only Z-score scaling, EDA figures).
+- [x] **Phase 2 — ANN implementation from scratch** (`NumpyMLP` 20-64-32-4, numerical gradient check max rel error `1.12e-10`, `FUNSD-NUMPY-MLP-001` baseline + reliability plots).
+- [x] **Phase 3 — PyTorch MLP and classification baselines** (`TorchMLP` NumPy equivalence, `FUNSD-TORCH-MLP-001`, `FUNSD-TORCH-MLP-WEIGHTED-001`, `FUNSD-LOGREG-001`, `FUNSD-RF-001`).
+- [ ] **Phase 3b (Hygiene) — Shared evaluation module & multi-seed support** (refactor duplicated script evaluation/reliability logic into `src/trustdoc/`, add multi-seed evaluation).
+- [ ] **Phase 4 — Document preprocessing and OCR** (OCR integration, OCR-vs-oracle comparison, document quality metrics).
+- [ ] **Phase 5 — Layout and multimodal understanding** (pretrained text encoders, LayoutLM / LayoutLMv3, feature/modality ablations, key-value linking).
+- [ ] **Phase 6 — Evidence retrieval** (region indexing, sparse/dense retrieval, Recall@K / MRR).
+- [ ] **Phase 7 — Document question answering** (QA dataset setup e.g. DocVQA + unanswerable cases, QA baselines, EM / ANLS).
+- [ ] **Phase 8 — Evidence alignment and verification** (claim/answer entailment, bounding-box IoU grounding, unsupported answer detection).
+- [ ] **Phase 9 — Uncertainty, calibration, selective answering & OOD robustness** (Temperature Scaling, MC Dropout/Ensembles, `ANSWER/REVIEW/ABSTAIN` policy, risk-coverage / AURC, synthetic degradation tests).
+- [ ] **Phase 10 — Resource-efficient optimization** (Apple Silicon latency/memory profiling, LoRA/distillation/quantization trade-offs).
+- [ ] **Phase 11 — Application development** (reproducible inference CLI/API/UI demo + integration tests).
+- [ ] **Phase 12 — Comparative experiments and ablation studies** (multi-seed significance testing across modalities, verifiers, and calibrators).
+- [ ] **Phase 13 — Thesis and research manuscript** (`research/paper/manuscript.md`, `research/thesis/thesis.md`).
+- [ ] **Phase 14 — Publication preparation and submission** (venue selection, camera-ready reproducibility package).
+
+## Continuous Activities
+
+- Literature review maintenance (`research/literature_review/papers.csv` and `notes.md`).
+- Reproducibility, unit/integration testing, error analysis (`research/error_analysis/`), and documentation updates.
