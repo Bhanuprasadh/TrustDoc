@@ -29,7 +29,7 @@ const REASON_LABELS: Record<string, string> = {
   low_image_sharpness: 'Low Document Image Sharpness',
 }
 
-function renderFormattedReply(text: string) {
+function renderInlineBold(text: string) {
   const parts = text.split(/(\*\*[^*]+\*\*)/g)
   return parts.map((part, index) => {
     if (part.startsWith('**') && part.endsWith('**')) {
@@ -41,6 +41,53 @@ function renderFormattedReply(text: string) {
     }
     return <React.Fragment key={index}>{part}</React.Fragment>
   })
+}
+
+function renderFormattedReply(text: string) {
+  const blocks = text.split(/\n{2,}/)
+  return (
+    <div className="space-y-2">
+      {blocks.map((block, bIdx) => {
+        const lines = block
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean)
+        const isBulletList = lines.length > 0 && lines.every((l) => l.startsWith('- '))
+        if (isBulletList) {
+          return (
+            <ul key={bIdx} className="space-y-1 rounded-lg border border-neutral-100 bg-neutral-50/70 px-3 py-2 text-[13px]">
+              {lines.map((line, lIdx) => {
+                const body = line.slice(2)
+                const colonIdx = body.indexOf(': ')
+                if (colonIdx > 0 && colonIdx <= 32 && !body.includes('**')) {
+                  const field = body.slice(0, colonIdx)
+                  const value = body.slice(colonIdx + 2)
+                  return (
+                    <li key={lIdx} className="flex flex-wrap gap-1.5">
+                      <span className="font-semibold text-neutral-800">{field}:</span>
+                      <span className="text-neutral-700">{value}</span>
+                    </li>
+                  )
+                }
+                return (
+                  <li key={lIdx} className="list-inside list-disc text-neutral-700">
+                    {renderInlineBold(body)}
+                  </li>
+                )
+              })}
+            </ul>
+          )
+        }
+        return (
+          <div key={bIdx} className="space-y-1">
+            {lines.map((line, lIdx) => (
+              <p key={lIdx}>{renderInlineBold(line)}</p>
+            ))}
+          </div>
+        )
+      })}
+    </div>
+  )
 }
 
 export function ChatMessageCard({
@@ -114,7 +161,7 @@ export function ChatMessageCard({
           </div>
 
           <div className="mt-3 text-sm leading-relaxed text-neutral-800">
-            <p>{renderFormattedReply(replyText)}</p>
+            {renderFormattedReply(replyText)}
           </div>
 
           {item.evidence_premise && (

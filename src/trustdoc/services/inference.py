@@ -9,6 +9,7 @@ from trustdoc.ocr import (
     RapidOCRExtractor,
     build_conversational_reply,
     extract_key_value_pairs,
+    is_noise_header_line,
     is_summary_intent,
     reconstruct_ocr_document,
 )
@@ -102,30 +103,42 @@ class InferenceService:
     ) -> tuple[PipelineResponse, str]:
         t0 = perf_counter()
         pairs = extract_key_value_pairs(reconstructed_ocr)
-        top_lines = [line.text for line in reconstructed_ocr.lines[:6] if line.text.strip()]
+        clean_lines = [
+            line.text
+            for line in reconstructed_ocr.lines
+            if line.text.strip() and not is_noise_header_line(line.text)
+        ]
+        if not clean_lines:
+            clean_lines = [line.text for line in reconstructed_ocr.lines if line.text.strip()]
+        top_lines = clean_lines[:5]
         mean_conf = float(reconstructed_ocr.quality.mean_ocr_confidence)
         sharp_norm = float(min(1.0, reconstructed_ocr.quality.laplacian_variance / 5000.0))
 
         excerpt = " | ".join(top_lines)
         if pairs:
             formatted_fields = "; ".join(f"{p['key']}: {p['value']}" for p in pairs[:6])
-            summary_answer = f"{formatted_fields}"
+            bullet_fields = "\n".join(f"- {p['key']}: {p['value']}" for p in pairs[:10])
+            heading = " — ".join(top_lines[:3])
+            summary_answer = formatted_fields
             anchor_box = pairs[0]["anchor_box"]
             answer_box = pairs[0]["answer_box"]
             convo = (
-                f"This page contains {len(reconstructed_ocr.lines)} recognized text lines "
-                f"(average text recognition confidence: {mean_conf * 100:.1f}%). "
-                f"Detected key fields include {formatted_fields}. "
-                f"Opening lines read: \"{excerpt}\"."
+                f"**Document Overview** ({len(reconstructed_ocr.lines)} text regions · "
+                f"{mean_conf * 100:.1f}% text confidence)\n"
+                f"{heading}\n\n"
+                f"**Extracted Key Fields**\n"
+                f"{bullet_fields}"
             )
         else:
             summary_answer = excerpt or "No readable text detected on this page."
+            bullet_lines = "\n".join(f"- {line}" for line in top_lines)
             anchor_box = reconstructed_ocr.lines[0].box if reconstructed_ocr.lines else None
             answer_box = anchor_box
             convo = (
-                f"This page contains {len(reconstructed_ocr.lines)} recognized text lines "
-                f"(average text recognition confidence: {mean_conf * 100:.1f}%). "
-                f"The main text begins with: \"{summary_answer}\"."
+                f"**Document Overview** ({len(reconstructed_ocr.lines)} text regions · "
+                f"{mean_conf * 100:.1f}% text confidence)\n\n"
+                f"**Opening Content**\n"
+                f"{bullet_lines or summary_answer}"
             )
 
         reliability = float(min(0.95, max(0.25, 0.55 * mean_conf + 0.35 * (1.0 - reconstructed_ocr.quality.low_conf_ratio))))

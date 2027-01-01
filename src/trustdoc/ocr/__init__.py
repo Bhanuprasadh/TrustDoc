@@ -18,6 +18,7 @@ from trustdoc.ocr.reconstruction import (
     build_conversational_reply,
     extract_key_value_pairs,
     heal_ocr_text,
+    is_noise_header_line,
     is_summary_intent,
     reconstruct_ocr_document,
 )
@@ -31,6 +32,7 @@ __all__ = [
     "evaluate_ocr_against_funsd",
     "extract_key_value_pairs",
     "heal_ocr_text",
+    "is_noise_header_line",
     "is_summary_intent",
     "levenshtein_distance",
     "match_ocr_lines_to_box",

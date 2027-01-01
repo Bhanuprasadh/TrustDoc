@@ -33,34 +33,90 @@ def _extract_native_pdf_ocr(
 
     textpage = page.get_textpage()
     try:
-        rect_count = textpage.count_rects()
-        if rect_count <= 0:
+        char_count = textpage.count_chars()
+        if char_count <= 0:
             return None
 
+        raw_text = textpage.get_text_range(0, char_count)
         parsed: list[OCRLine] = []
         total_chars = 0
-        for idx in range(rect_count):
-            left, bottom, right, top = textpage.get_rect(idx)
-            raw_text = textpage.get_text_bounded(left, bottom, right, top)
-            healed = heal_ocr_text(raw_text)
-            if not healed:
+
+        cur_chars: list[str] = []
+        cur_box: list[float] | None = None
+        last_box: tuple[float, float, float, float] | None = None
+        pending_space = False
+
+        def _flush_segment() -> None:
+            nonlocal cur_chars, cur_box, last_box, pending_space, total_chars
+            text = heal_ocr_text("".join(cur_chars))
+            if text and cur_box is not None and any(ch.isalnum() for ch in text):
+                l_pt, b_pt, r_pt, t_pt = cur_box
+                x1 = max(0, min(width - 1, int(np.floor(l_pt * width / width_pt))))
+                y1 = max(0, min(height - 1, int(np.floor((height_pt - t_pt) * height / height_pt))))
+                x2 = max(1, min(width, int(np.ceil(r_pt * width / width_pt))))
+                y2 = max(1, min(height, int(np.ceil((height_pt - b_pt) * height / height_pt))))
+                if x1 < x2 and y1 < y2:
+                    total_chars += len(text.replace(" ", ""))
+                    parsed.append(
+                        OCRLine(
+                            text=text,
+                            box=BoundingBox(x1=x1, y1=y1, x2=x2, y2=y2),
+                            confidence=1.0,
+                        )
+                    )
+            cur_chars = []
+            cur_box = None
+            last_box = None
+            pending_space = False
+
+        for idx, ch in enumerate(raw_text):
+            if ch in ("\r", "\n"):
+                _flush_segment()
+                continue
+            if ch.isspace():
+                if cur_chars:
+                    pending_space = True
                 continue
 
-            x1 = max(0, min(width - 1, int(np.floor(left * width / width_pt))))
-            y1 = max(0, min(height - 1, int(np.floor((height_pt - top) * height / height_pt))))
-            x2 = max(1, min(width, int(np.ceil(right * width / width_pt))))
-            y2 = max(1, min(height, int(np.ceil((height_pt - bottom) * height / height_pt))))
-            if x1 >= x2 or y1 >= y2:
-                continue
+            cbox = textpage.get_charbox(idx, loose=True)
+            c_left, c_bottom, c_right, c_top = cbox
+            if c_right <= c_left or c_top <= c_bottom:
+                cbox = textpage.get_charbox(idx, loose=False)
+                c_left, c_bottom, c_right, c_top = cbox
 
-            total_chars += len(healed.replace(" ", ""))
-            parsed.append(
-                OCRLine(
-                    text=healed,
-                    box=BoundingBox(x1=x1, y1=y1, x2=x2, y2=y2),
-                    confidence=1.0,
-                )
-            )
+            char_h = max(4.0, c_top - c_bottom)
+            mid_y = 0.5 * (c_bottom + c_top)
+
+            if cur_box is not None and last_box is not None:
+                l_left, l_bottom, l_right, l_top = last_box
+                last_h = max(4.0, l_top - l_bottom)
+                last_mid_y = 0.5 * (l_bottom + l_top)
+                max_h = max(char_h, last_h)
+
+                line_shifted = abs(mid_y - last_mid_y) > max(4.0, 0.55 * max_h)
+                wrapped_left = c_left < (l_left - max(4.0, 0.5 * last_h))
+                column_gap = (c_left - l_right) > max(7.0, 0.75 * max_h)
+                if line_shifted or wrapped_left or column_gap:
+                    _flush_segment()
+
+            if cur_box is None:
+                cur_chars = [ch]
+                cur_box = [c_left, c_bottom, c_right, c_top]
+            else:
+                if pending_space and cur_chars and not cur_chars[-1].isspace():
+                    cur_chars.append(" ")
+                cur_chars.append(ch)
+                if c_right > c_left and c_top > c_bottom:
+                    cur_box[0] = min(cur_box[0], c_left)
+                    cur_box[1] = min(cur_box[1], c_bottom)
+                    cur_box[2] = max(cur_box[2], c_right)
+                    cur_box[3] = max(cur_box[3], c_top)
+
+            if c_right > c_left and c_top > c_bottom:
+                last_box = (c_left, c_bottom, c_right, c_top)
+            pending_space = False
+
+        _flush_segment()
     finally:
         textpage.close()
 

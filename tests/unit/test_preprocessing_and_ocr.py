@@ -203,3 +203,37 @@ def test_extract_pdf_pages_digital_vs_scanned(tmp_path):
     scanned_pages = extract_pdf_pages(scanned_pdf, tmp_path / "out_scanned", doc_id="scan")
     assert len(scanned_pages) == 1
     assert scanned_pages[0][1] is None
+
+
+def test_extract_key_value_pairs_multicolumn_form():
+    from trustdoc.ocr.reconstruction import extract_key_value_pairs
+
+    doc = OCRDocumentResult(
+        document_id="form_grid",
+        width=800,
+        height=400,
+        lines=[
+            OCRLine(text="Course", box=BoundingBox(x1=95, y1=50, x2=146, y2=68), confidence=1.0),
+            OCRLine(text="CSM", box=BoundingBox(x1=194, y1=50, x2=233, y2=68), confidence=1.0),
+            OCRLine(text="Join Date", box=BoundingBox(x1=95, y1=90, x2=163, y2=108), confidence=1.0),
+            OCRLine(text="Address", box=BoundingBox(x1=307, y1=90, x2=366, y2=108), confidence=1.0),
+            OCRLine(text="Rank : 78041", box=BoundingBox(x1=307, y1=130, x2=410, y2=148), confidence=1.0),
+        ],
+        quality=DocumentQualityMetrics(
+            width=800,
+            height=400,
+            laplacian_variance=3000.0,
+            mean_intensity=245.0,
+            contrast_std=25.0,
+            foreground_ratio=0.05,
+            ocr_line_count=5,
+            mean_ocr_confidence=1.0,
+            min_ocr_confidence=1.0,
+            low_conf_ratio=0.0,
+        ),
+        runtime_seconds=0.01,
+    )
+    pairs = {p["key"]: p["value"] for p in extract_key_value_pairs(doc)}
+    assert pairs["Course"] == "CSM"
+    assert pairs["Rank"] == "78041"
+    assert "Join Date" not in pairs

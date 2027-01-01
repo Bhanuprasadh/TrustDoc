@@ -5,6 +5,9 @@ from trustdoc.schemas.document import BoundingBox, OCRDocumentResult, OCRLine
 
 _SPACED_SEP_RE = re.compile(r"\s*([/-])\s*(?=\d)")
 _MULTI_SPACE_RE = re.compile(r"\s+")
+_INLINE_KV_RE = re.compile(r"^([A-Za-z][A-Za-z0-9 ./&-]{1,30}?)\s*:\s+(.+)$")
+_PACKED_KV_RE = re.compile(r"^([A-Z][A-Z0-9 ./&-]{1,24}):([A-Za-z0-9].+)$")
+_PRINT_HEADER_URL_RE = re.compile(r"^(?:\d{1,2}/\d{1,2}/\d{2,4},?\s+\d{1,2}:\d{2}|[\d.]+/\S+)")
 _SUMMARY_PATTERNS = (
     "summarize",
     "summary",
@@ -53,14 +56,18 @@ def reconstruct_ocr_document(
             similar_height = abs(prev.box.height - line.box.height) <= max(
                 10, int(0.4 * max(prev.box.height, line.box.height))
             )
-            # Join fragmented sub-words only across narrow horizontal gaps without terminal colons
+            # Only merge fragmented visual OCR chunks or explicit trailing hyphen/slash breaks;
+            # keep distinct native-PDF table columns (both conf == 1.0) separate.
+            fragmented_chunk = prev.confidence < 0.999 or line.confidence < 0.999
+            trailing_joiner = prev.text.endswith(("-", "/"))
             if (
                 same_row
                 and similar_height
                 and -6 <= gap <= max_horizontal_gap_px
                 and not prev.text.endswith(":")
+                and (fragmented_chunk or trailing_joiner)
             ):
-                joiner = "" if (prev.text.endswith("-") or prev.text.endswith("/")) else " "
+                joiner = "" if trailing_joiner else " "
                 combined_text = heal_ocr_text(f"{prev.text}{joiner}{healed_text}")
                 combined_box = BoundingBox(
                     x1=min(prev.box.x1, line.box.x1),
@@ -77,54 +84,166 @@ def reconstruct_ocr_document(
     return ocr_doc.model_copy(update={"lines": merged})
 
 
+def _split_inline_key_value(text: str) -> tuple[str, str] | None:
+    """Extract an inline 'Key: Value' pair from one line when unambiguous."""
+    stripped = text.strip()
+    if not stripped or "http://" in stripped or "https://" in stripped or _PRINT_HEADER_URL_RE.match(stripped):
+        return None
+    for regex in (_INLINE_KV_RE, _PACKED_KV_RE):
+        match = regex.match(stripped)
+        if match:
+            key = match.group(1).strip(" :?")
+            val = match.group(2).strip()
+            if len(key) >= 2 and any(c.isalpha() for c in key) and not key.isdigit() and val:
+                return key, val
+    return None
+
+
+def _looks_like_form_key(text: str) -> bool:
+    """Identify genuine form labels without mistaking document titles or ID codes for keys."""
+    t = text.strip()
+    if len(t) < 2 or len(t) > 34 or _PRINT_HEADER_URL_RE.match(t):
+        return False
+    alpha_count = sum(1 for c in t if c.isalpha())
+    if alpha_count < 2 or _split_inline_key_value(t) is not None:
+        return False
+    if t.endswith((":", "?")):
+        return True
+    if any(c.isdigit() for c in t):
+        return False
+    words = t.split()
+    if len(words) == 1 and t.isupper() and 2 <= len(t) <= 12:
+        return True
+    return bool(1 <= len(words) <= 2 and all(w[0].isupper() for w in words if w[0].isalpha()))
+
+
+def is_noise_header_line(text: str) -> bool:
+    """Detect browser print timestamps/URLs so summaries prioritize document content."""
+    return bool(_PRINT_HEADER_URL_RE.match(text.strip()))
+
+
 def extract_key_value_pairs(
     ocr_doc: OCRDocumentResult,
-    max_horizontal_distance_px: int = 320,
-    max_vertical_distance_px: int = 55,
+    max_horizontal_distance_px: int = 260,
+    max_vertical_distance_px: int = 45,
 ) -> list[dict[str, Any]]:
-    """Pair likely form labels with their nearest right-adjacent or below value line."""
+    """Pair likely form labels with their nearest unobstructed right-adjacent or below value."""
     lines = ocr_doc.lines
     pairs: list[dict[str, Any]] = []
-    used_value_indices: set[int] = set()
+    used_indices: set[int] = set()
+    seen_keys: set[str] = set()
 
-    for i, key_line in enumerate(lines):
-        key_text = key_line.text.strip()
-        looks_like_key = key_text.endswith((":", "?")) or (
-            len(key_text.split()) <= 3 and key_text.isupper() and len(key_text) >= 2
-        )
-        if not looks_like_key or len(key_text) < 2:
+    # Pass 1: inline "Key: Value" lines
+    for idx, line in enumerate(lines):
+        inline = _split_inline_key_value(line.text)
+        if inline is None:
             continue
-
-        kx, ky = key_line.box.center
-        best_idx: int | None = None
-        best_dist = float("inf")
-
-        for j, val_line in enumerate(lines):
-            if j == i or j in used_value_indices:
-                continue
-            val_text = val_line.text.strip()
-            if not val_text or val_text.endswith(":"):
-                continue
-            vx, vy = val_line.box.center
-            same_row_right = abs(vy - ky) <= 22 and 0 <= (val_line.box.x1 - key_line.box.x2) <= max_horizontal_distance_px
-            just_below = abs(vx - kx) <= 120 and 0 <= (val_line.box.y1 - key_line.box.y2) <= max_vertical_distance_px
-            if same_row_right or just_below:
-                dist = abs(vx - kx) + 1.5 * abs(vy - ky)
-                if dist < best_dist:
-                    best_dist = dist
-                    best_idx = j
-
-        if best_idx is not None:
-            used_value_indices.add(best_idx)
+        key, value = inline
+        key_norm = key.lower()
+        if key_norm not in seen_keys:
+            seen_keys.add(key_norm)
+            used_indices.add(idx)
             pairs.append(
                 {
-                    "key": key_text.rstrip(":? "),
-                    "value": lines[best_idx].text,
-                    "anchor_box": key_line.box,
-                    "answer_box": lines[best_idx].box,
+                    "key": key,
+                    "value": value,
+                    "anchor_box": line.box,
+                    "answer_box": line.box,
                 }
             )
 
+    # Pass 2: spatial key -> value pairing (colon/question labels first, then short labels)
+    ordered_key_indices = sorted(
+        range(len(lines)),
+        key=lambda idx: (0 if lines[idx].text.strip().endswith((":", "?")) else 1, idx),
+    )
+    for i in ordered_key_indices:
+        if i in used_indices:
+            continue
+        key_line = lines[i]
+        key_text = key_line.text.strip()
+        if not _looks_like_form_key(key_text):
+            continue
+
+        has_explicit_punct = key_text.endswith((":", "?"))
+        max_dx = max_horizontal_distance_px if has_explicit_punct else 125
+        kx, ky = key_line.box.center
+        best_idx: int | None = None
+        best_score = float("inf")
+
+        for j, val_line in enumerate(lines):
+            if j == i or j in used_indices:
+                continue
+            val_text = val_line.text.strip()
+            if (
+                not val_text
+                or not any(c.isalnum() for c in val_text)
+                or val_text.endswith((":", "?"))
+                or _split_inline_key_value(val_text) is not None
+                or is_noise_header_line(val_text)
+            ):
+                continue
+
+            vx, vy = val_line.box.center
+            dx = val_line.box.x1 - key_line.box.x2
+            dy = val_line.box.y1 - key_line.box.y2
+            same_row_right = abs(vy - ky) <= 16 and -4 <= dx <= max_dx
+            # If this line is another column's Title-Case label far away from an unpunctuated key,
+            # avoid falsely pairing an empty field with the next column's label.
+            val_words = val_text.split()
+            looks_like_adjacent_label = (
+                len(val_words) <= 2
+                and not any(c.isdigit() for c in val_text)
+                and not val_text.isupper()
+                and all(w[0].isupper() for w in val_words if w[0].isalpha())
+            )
+            if same_row_right and not has_explicit_punct and dx > 95 and looks_like_adjacent_label:
+                continue
+            just_below = (
+                has_explicit_punct
+                and abs(val_line.box.x1 - key_line.box.x1) <= 45
+                and 0 <= dy <= max_vertical_distance_px
+            )
+            if not (same_row_right or just_below):
+                continue
+
+            # Ensure no intervening cell lies between key and candidate value on the same row
+            if same_row_right:
+                blocked = any(
+                    k not in (i, j)
+                    and abs(lines[k].box.center[1] - ky) <= 16
+                    and lines[k].box.x1 >= key_line.box.x2 - 2
+                    and lines[k].box.x2 <= val_line.box.x1 + 2
+                    for k in range(len(lines))
+                )
+                if blocked:
+                    continue
+                score = dx + 1.5 * abs(vy - ky)
+            else:
+                score = 80.0 + dy + abs(vx - kx)
+
+            if score < best_score:
+                best_score = score
+                best_idx = j
+
+        if best_idx is not None:
+            clean_key = key_text.rstrip(":? ")
+            key_norm = clean_key.lower()
+            if key_norm not in seen_keys:
+                seen_keys.add(key_norm)
+                used_indices.add(i)
+                used_indices.add(best_idx)
+                pairs.append(
+                    {
+                        "key": clean_key,
+                        "value": lines[best_idx].text,
+                        "anchor_box": key_line.box,
+                        "answer_box": lines[best_idx].box,
+                    }
+                )
+
+    # Restore visual top-to-bottom order of detected fields
+    pairs.sort(key=lambda item: (item["anchor_box"].y1, item["anchor_box"].x1))
     return pairs
 
 
@@ -174,7 +293,7 @@ def build_conversational_reply(
         )
 
     snippet_clause = (
-        f' Supported by nearby document context: "{evidence_premise}".'
+        f'\n\nSupporting evidence: "{evidence_premise}"'
         if evidence_premise
         else ""
     )
