@@ -72,3 +72,38 @@ Configuration: [funsd_modality_ablations.yaml](file:///Users/bhanuprasadh/Deskto
 3. **Real OCR Degradation (`Oracle -> RapidOCR`)**: Switching `LayoutLMv3` from oracle text/boxes to `RapidOCR` reduced accuracy by `-5.74` points (`0.8392` → `0.7818`) and Macro F1 by `-0.0392` (`0.7704` → `0.7312`), while increasing `ECE` by `+43%` (`0.0661` → `0.0945`), `AURC` by `+63%` (`0.0609` → `0.0994`), and high-confidence errors (`85` → `104`).
 4. **Blank vs Real Image**: With 119 training forms and 8 epochs, blank-image `LayoutLMv3` (`0.7800` F1) slightly edged out real-image `LayoutLMv3` (`0.7704` F1), indicating raw scan pixels add variance at small sample sizes when oracle boxes are provided.
 5. **Apple M1 Hardware Profile (`H4`)**: `DistilBERT` trained on M1 MPS (`213.7s`), whereas 125M-parameter `LayoutLMv3` (512 text + 197 image tokens) exceeded M1 Metal command-buffer memory (`kIOGPUCommandBufferCallbackErrorOutOfMemory`) on MPS and required CPU execution (`~1,234s` train, `~200–251 ms/doc` inference).
+
+## Phase 6–7 — Evidence Retrieval & Document QA Baselines (`FUNSD-RETRIEVAL-QA-001`)
+
+Configuration: [funsd_retrieval_and_qa.yaml](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/configs/experiments/funsd_retrieval_and_qa.yaml) (`651` validation queries across `30` FUNSD docs: `423` answerable `question -> answer` links, `228` cross-document unanswerable queries; `50` test docs untouched).
+
+### Evidence Retrieval (`N = 423` Answerable Queries)
+
+| Source | Retriever | Recall@1 | Recall@3 | Recall@5 | Evidence IoU@5 | MRR |
+|---|---|---:|---:|---:|---:|---:|
+| Oracle | `bm25` | 0.0095 | 0.0733 | 0.1229 | 0.0813 | 0.0474 |
+| Oracle | `tfidf_char` | 0.0118 | 0.0662 | 0.1135 | 0.0863 | 0.0463 |
+| Oracle | `dense_minilm` | 0.0095 | 0.1229 | 0.2080 | 0.1714 | 0.0775 |
+| Oracle | `bm25_spatial` | 0.0095 | 0.2317 | 0.3688 | 0.3288 | 0.1219 |
+| Oracle | `dense_spatial` | 0.0095 | **0.2482** | **0.3853** | **0.3431** | **0.1326** |
+| RapidOCR | `bm25` | 0.0780 | 0.1489 | 0.1868 | 0.0851 | 0.1186 |
+| RapidOCR | `tfidf_char` | **0.0993** | 0.1891 | 0.2435 | 0.1047 | 0.1513 |
+| RapidOCR | `dense_minilm` | 0.0946 | 0.2128 | 0.3144 | 0.1537 | 0.1707 |
+| RapidOCR | `bm25_spatial` | 0.0780 | 0.2317 | 0.3191 | 0.1725 | 0.1576 |
+| RapidOCR | `dense_spatial` | 0.0946 | **0.2719** | **0.3759** | **0.1954** | **0.1909** |
+
+### Document QA (`423` Answerable / `228` Unanswerable Queries)
+
+| QA Model | Source | Context | Ans EM | Ans F1 | Ans ANLS | Unsupported Rate (Raw) | Unsupported @ Conf>=0.5 | Latency (ms/q) |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| `roberta_squad2` | Oracle | `bm25_spatial` | 0.0946 | 0.1570 | 0.1042 | **0.0219** | **0.0132** | 37.20 |
+| `roberta_squad2` | Oracle | `dense_spatial` | 0.1087 | 0.1633 | 0.1118 | 0.0439 | 0.0351 | **31.64** |
+| `roberta_squad2` | RapidOCR | `dense_spatial` | 0.0827 | 0.1504 | 0.1020 | 0.0395 | 0.0307 | 31.67 |
+| `layoutlm_docqa` | Oracle | `dense_spatial` | 0.2435 | 0.2555 | 0.2384 | 0.3070 | 0.2632 | 33.85 |
+| `layoutlm_docqa` | RapidOCR | `dense_spatial` | 0.1868 | 0.2340 | 0.2052 | 0.3158 | 0.2895 | 31.98 |
+| `layoutlm_docqa` | Oracle | `full_page_oracle` | **0.5768** | **0.6245** | **0.6065** | 0.6360 | 0.5395 | 101.46 |
+
+### Retrieval & QA Findings
+
+1. **Spatial Neighborhood Retrieval is Essential on Forms**: Pure text retrievers match the question field (`"DATE:"`) instead of the separate answer field (`"8/14/98"`), yielding `0.1229–0.2080` `Recall@5` on oracle regions; adding spatial neighbor expansion nearly doubles/triples `Recall@5` to `0.3853` (`dense_spatial`).
+2. **Accuracy-vs-Abstention Paradox (`H2` Motivation)**: Giving `LayoutLM-DocQA` full-page 2D layout raises answerable `ANLS` to `0.6065` (`EM = 0.5768`), **but explodes the unanswerable hallucination rate to `63.60%` (`53.95%` even at confidence `>= 0.5`)**—directly reproducing the `VRD-UQA` / `AbstentionBench` failure mode on FUNSD and proving the urgent need for Phase 8–9 evidence verification and calibrated selective answering.

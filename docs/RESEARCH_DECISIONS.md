@@ -41,3 +41,9 @@
 - **Context**: Many FUNSD forms exceed 512 subwords, and `microsoft/layoutlmv3-base` (125M params + 197 ViT patch tokens) triggered `kIOGPUCommandBufferCallbackErrorOutOfMemory` on Apple M1 MPS even at `batch_size=1` during training.
 - **Decision**: (1) Use sliding-window word chunking with left-context overlap (`max_subwords=470`, `overlap=32`) and entity-level logit pooling so 100% of validation entities (`N=1,517`) are evaluated without truncation; (2) run `DistilBERT` on MPS and `LayoutLMv3` on Apple Silicon CPU (`batch_size=4`), documenting the memory/latency envelope for `H4`.
 - **Rationale**: Ensures zero dropped entities, reproducible apples-to-apples comparisons against tabular baselines, and empirical hardware grounding for lightweight `LoRA`/distillation optimization in Phase 10.
+
+## RD-0008: FUNSD Key-Value QA + Cross-Document Unanswerable Evaluation Track
+- **Status**: Accepted (`2027-01-01`)
+- **Context**: `FUNSD` provides 555 raw `question -> answer` links across the 30 validation documents (`423` clean distinct QA items after filtering 1-char noise), while standard DocVQA lacks unanswerable queries and requires separate gated download.
+- **Decision**: Construct a deterministic FUNSD Document QA benchmark (`423` answerable + `228` cross-document unanswerable queries where the target document contains neither the question key nor its terms) and evaluate both text-only (`RoBERTa-SQuAD2`) and layout-aware (`impira/layoutlm-document-qa`) baselines over retrieved and full-page oracle/RapidOCR context.
+- **Rationale**: Exposes both the spatial-retrieval challenge on forms and the severe hallucination gap (`63.60%` unsupported rate on `LayoutLM-DocQA` full-page) needed to rigorously test Phase 8–9 evidence verification and calibrated selective answering.

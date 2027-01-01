@@ -12,8 +12,8 @@ Status legend: `[x]` completed, `[-]` partially completed / in progress, `[ ]` p
 | **M3** | Dataset validation, splits, EDA & tabular feature pipeline | Phase 1 | `[x]` |
 | **M4** | Scratch ANN, PyTorch equivalence & classical baselines | Phase 2–3 | `[x]` |
 | **M5** | Document preprocessing, OCR & NLP/layout-aware understanding | Phase 4–5 | `[x]` |
-| **M6** | Evidence retrieval & grounding | Phase 6 | `[ ]` |
-| **M7** | Document question answering (extractive/generative) | Phase 7 | `[ ]` |
+| **M6** | Evidence retrieval & grounding | Phase 6 | `[x]` |
+| **M7** | Document question answering (extractive/generative) | Phase 7 | `[x]` |
 | **M8** | Evidence alignment & claim verification | Phase 8 | `[ ]` |
 | **M9** | Uncertainty estimation, calibration & selective answering | Phase 9 | `[ ]` |
 | **M10** | Robustness & out-of-distribution evaluation | Phase 9 / 12 | `[ ]` |
@@ -30,8 +30,8 @@ Status legend: `[x]` completed, `[-]` partially completed / in progress, `[ ]` p
 - [x] **Phase 3b (Hygiene) — Shared evaluation module & multi-seed support** (`trustdoc.schemas`, `trustdoc.evaluation`, refactored scripts, and 5-seed baseline suite).
 - [x] **Phase 4 — Document preprocessing and OCR** (`RapidOCRExtractor`, image quality metrics, synthetic degradation helpers, OCR-vs-FUNSD evaluation, cached train/val OCR JSONs).
 - [x] **Phase 5 — Layout and multimodal understanding** (5-seed spatial MLP, DistilBERT text-only, LayoutLMv3 blank-image & multimodal oracle, and cached RapidOCR degradation evaluation).
-- [ ] **Phase 6 — Evidence retrieval** (region indexing, sparse/dense retrieval, Recall@K / MRR).
-- [ ] **Phase 7 — Document question answering** (QA dataset setup e.g. DocVQA + unanswerable cases, QA baselines, EM / ANLS).
+- [x] **Phase 6 — Evidence retrieval** (`BM25`, `TF-IDF char`, `Dense MiniLM`, spatial neighbor expansion, `Recall@K` / `MRR` / `Evidence IoU` on oracle & RapidOCR).
+- [x] **Phase 7 — Document question answering** (`651`-query FUNSD answerable+unanswerable benchmark, `RoBERTa-SQuAD2` and `LayoutLM-DocQA` baselines, `EM`/`F1`/`ANLS`/Unsupported Answer Rate).
 - [ ] **Phase 8 — Evidence alignment and verification** (claim/answer entailment, bounding-box IoU grounding, unsupported answer detection).
 - [ ] **Phase 9 — Uncertainty, calibration, selective answering & OOD robustness** (Temperature Scaling, MC Dropout/Ensembles, `ANSWER/REVIEW/ABSTAIN` policy, risk-coverage / AURC, synthetic degradation tests).
 - [ ] **Phase 10 — Resource-efficient optimization** (Apple Silicon latency/memory profiling, LoRA/distillation/quantization trade-offs).

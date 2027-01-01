@@ -1,0 +1,27 @@
+experiment_id: FUNSD-RETRIEVAL-QA-001
+
+dataset:
+  name: FUNSD
+  raw_path: data/raw/funsd/dataset
+  ocr_cache_path: data/processed/funsd_ocr
+  split_config: configs/datasets/funsd_splits.json
+  unanswerable_ratio: 0.35
+  seed: 42
+
+retrieval:
+  top_k: 5
+  dense_model_name: sentence-transformers/all-MiniLM-L6-v2
+  neighbors_per_seed: 2
+  max_distance_px: 350.0
+  iou_threshold: 0.25
+
+qa_models:
+  extractive_text:
+    model_name: deepset/roberta-base-squad2
+    max_length: 384
+  layout_docqa:
+    model_name: impira/layoutlm-document-qa
+    max_length: 512
+
+output:
+  directory: artifacts/experiments/FUNSD-RETRIEVAL-QA-001

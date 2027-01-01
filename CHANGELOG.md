@@ -85,3 +85,11 @@
   - LayoutLMv3 multimodal oracle (`FUNSD-LAYOUTLMV3-ORACLE-001`): `0.7704` Macro F1, `0.8392` Acc, `0.0609` AURC.
   - LayoutLMv3 + cached RapidOCR (`FUNSD-LAYOUTLMV3-OCR-001`): `0.7312` Macro F1 (`-0.0392`), `0.7818` Acc (`-5.74%`), `ECE 0.0945` (`+43%`), `AURC 0.0994` (`+63%`).
 - Expanded unit tests to 165 passing tests (`tests/unit/test_funsd_entities_and_transformers.py`).
+
+## Phase 6–7 — Evidence Retrieval & Document QA Baselines
+
+- Added QA schemas (`DocumentRegion`, `QAExample`, `RetrievedRegion`, `QAPrediction`) in `src/trustdoc/schemas/qa.py`.
+- Implemented BM25, character n-gram TF-IDF, dense `all-MiniLM-L6-v2` retrieval, and directional spatial neighbor expansion in `src/trustdoc/retrieval/`.
+- Built a deterministic 651-query FUNSD validation QA benchmark (`423` answerable `question -> answer` pairs + `228` cross-document unanswerable queries) and implemented `ExtractiveQABaseline` (`deepset/roberta-base-squad2`) and `LayoutLMDocQABaseline` (`impira/layoutlm-document-qa`) in `src/trustdoc/qa/`.
+- Demonstrated that spatial neighbor expansion raises oracle `Recall@5` from `0.2080` to `0.3853` (`0.3759` on RapidOCR), and exposed the core accuracy-vs-hallucination paradox (`LayoutLM-DocQA` full-page reaches `0.6065` ANLS but exhibits a `63.60%` unsupported answer rate on unanswerable queries).
+- Expanded unit tests to 168 passing tests (`tests/unit/test_retrieval_and_qa.py`).
