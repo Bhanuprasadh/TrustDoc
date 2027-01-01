@@ -59,3 +59,9 @@
 - Refactored `scripts/15_evaluate_numpy_mlp.py`, `scripts/16_analyze_reliability.py`, and `scripts/21_train_classical_baselines.py` to use `trustdoc.evaluation`.
 - Executed 5-seed (`42, 123, 456, 789, 1024`) baseline evaluation (`scripts/22_run_multiseed_baselines.py`) across Logistic Regression, Random Forest, PyTorch MLP, and weighted PyTorch MLP.
 - Expanded unit test suite to 157 passing tests (`tests/unit/test_evaluation.py`, `tests/unit/test_schemas.py`).
+
+## Milestone M2 — Systematic Literature Review & Research Gap Locking
+
+- Reviewed and verified metadata, methodologies, datasets, metrics, findings, and limitations for all 14 core papers (`P001`–`P014`, 2017–2026) in `research/literature_review/papers.csv` and `research/literature_review/notes.md`.
+- Locked the TrustDoc research gap (`research/research_gap/gap_analysis.md`, `RD-0005`): lightweight, Apple-Silicon-compatible multi-signal reliability estimation and 3-way selective answering (`ANSWER / REVIEW / ABSTAIN`) fusing predictive uncertainty, evidence relevance/sufficiency, consistency, and document/OCR quality.
+- Refined research hypotheses (`H1`–`H4`) and validation requirements in `research/hypotheses/hypotheses.md`.

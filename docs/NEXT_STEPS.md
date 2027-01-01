@@ -2,15 +2,16 @@
 
 Ordered queue of next actionable tasks. Work on one logically complete unit at a time.
 
-## 1. Systematic Literature Review & Research Gap Locking (Priority: High)
-- Review and populate all 14 candidate papers (`P001`–`P014`) in `research/literature_review/papers.csv` and synthesize findings in `research/literature_review/notes.md`.
-- Finalize the exact novelty claim in `research/research_gap/gap_analysis.md` and lock down target QA + unanswerable benchmarks (e.g., FUNSD key-value/QA + DocVQA / unanswerable subsets).
+## 1. Document Preprocessing & OCR Pipeline (Phase 4 / M5 — Priority: High)
+- Evaluate lightweight, Apple-Silicon-compatible OCR options (e.g., `pytesseract` / Tesseract, `rapidocr-onnxruntime`, or macOS Vision / `easyocr` trade-offs) and add chosen dependency cleanly via `uv`.
+- Implement `src/trustdoc/ocr/` to extract word tokens, bounding boxes, and OCR confidence scores from FUNSD images, plus image-quality metrics (blur/Laplacian variance, contrast, resolution).
+- Compare OCR-extracted boxes/text against FUNSD ground-truth annotations to quantify baseline OCR noise before feeding into NLP/layout models.
 
-## 2. NLP & Layout-Aware Baselines + OCR Pipeline (Priority: High)
-- Evaluate adding `transformers`, `datasets`, and lightweight OCR tooling compatible with Apple Silicon.
-- Build text-only (BERT/MiniLM), spatial-only, and layout-aware multimodal baselines (e.g., LayoutLMv3) on FUNSD with controlled multi-seed ablations.
-- Integrate OCR preprocessing to measure the real-world gap between oracle inputs and OCR outputs.
+## 2. NLP & Layout-Aware Document Understanding (Phase 5 / M5 — Priority: High)
+- Add `transformers`, `datasets`, and `accelerate` (compatible with Apple Silicon CPU/MPS).
+- Implement text-only (e.g., `bert-base-uncased` / `distilbert` or `MiniLM`), spatial-only, and layout-aware (`microsoft/layoutlmv3-base` or `layoutlm-base-uncased`) entity classification & key-value linking on FUNSD with 5-seed / multi-seed evaluation and `AURC` / `ECE` tracking.
+- Quantify oracle-input vs OCR-input performance degradation (`H1`).
 
-## 3. Evidence Retrieval, QA & Core Trustworthy Decision Pipeline (Priority: Medium-High)
-- Implement region-level evidence retrieval, document QA baseline, and claim/evidence alignment.
-- Implement learned calibration (Temperature Scaling on dedicated calibration folds), uncertainty estimation, and the 3-way `ANSWER / REVIEW / ABSTAIN` policy under `src/trustdoc/core/`.
+## 3. Evidence Retrieval, Document QA & Core Trustworthy Policy (Phase 6–9 / M6–M10 — Priority: Medium-High)
+- Build region-level evidence retrieval + extractive/lightweight DocQA baseline (FUNSD QA/key-value + DocVQA subset + perturbed unanswerable queries inspired by `VRD-UQA`).
+- Implement dedicated calibration folding, Temperature Scaling, uncertainty estimation, NLI/evidence-sufficiency verification, and the 3-way `ANSWER / REVIEW / ABSTAIN` reliability estimator under `src/trustdoc/core/`.

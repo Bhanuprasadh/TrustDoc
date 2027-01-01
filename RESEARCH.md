@@ -59,5 +59,5 @@ See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) and [docs/EXPERIMENT_LOG.md
 - Development environment and modular `src/trustdoc/` package initialized (`uv`, `pytest`, `ruff`, `mypy`).
 - FUNSD dataset validated (SHA256 verified, 119/30/50 document-level split, 20 standardized features).
 - Oracle entity classification baselines executed (`FUNSD-LOGREG-001`, `FUNSD-RF-001`, `FUNSD-NUMPY-MLP-001`, `FUNSD-TORCH-MLP-001`, `FUNSD-TORCH-MLP-WEIGHTED-001`).
-- Literature review (`research/literature_review/papers.csv`) and research gap validation pending.
-- OCR, NLP/layout-aware models, document QA, evidence verification, and core trustworthiness methods pending.
+- Literature review (`P001`–`P014` in `research/literature_review/papers.csv` and `notes.md`) completed; research gap locked (`RD-0005`).
+- OCR, NLP/layout-aware models, document QA, evidence verification, and core trustworthiness methods next.

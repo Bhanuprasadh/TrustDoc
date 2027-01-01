@@ -8,7 +8,7 @@ Status legend: `[x]` completed, `[-]` partially completed / in progress, `[ ]` p
 | Milestone | Scope | Phase(s) | Status |
 |---|---|---|---|
 | **M1** | Repository, tooling, and initial audit | Phase 0 | `[x]` |
-| **M2** | Literature review & research gap locking | Continuous / M2 | `[ ]` |
+| **M2** | Literature review & research gap locking | Continuous / M2 | `[x]` |
 | **M3** | Dataset validation, splits, EDA & tabular feature pipeline | Phase 1 | `[x]` |
 | **M4** | Scratch ANN, PyTorch equivalence & classical baselines | Phase 2–3 | `[x]` |
 | **M5** | Document preprocessing, OCR & NLP/layout-aware understanding | Phase 4–5 | `[ ]` |

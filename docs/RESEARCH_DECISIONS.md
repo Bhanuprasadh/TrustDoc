@@ -21,3 +21,11 @@
 - **Status**: Accepted
 - **Context**: Root `ROADMAP.md` / `RESEARCH.md` and `docs/` subdirectories had overlapping or empty placeholders.
 - **Decision**: Consolidate live operational tracking into `AGENTS.md` and `docs/{PROJECT_STATUS,ROADMAP,ARCHITECTURE,EXPERIMENT_LOG,RESEARCH_DECISIONS,NEXT_STEPS}.md`, while preserving `RESEARCH.md` and `research/` for research artifacts, hypotheses, literature review, and publication manuscripts.
+
+## RD-0005: Literature-Locked Research Gap & Two-Track Benchmark Strategy
+- **Status**: Accepted (`2027-01-01`)
+- **Context**: Systematic review of `P001`–`P014` (`papers.csv`) showed that recent 2025–2026 benchmarks (`MMDocRAG`, `AbstentionBench`, `DocScope`, `DocAttriBench`, `VRD-UQA`, `M3Grounder`) study grounding or unanswerability separately using heavy VLMs, while calibration (`Guo et al.`) and selective QA (`Kamath et al.`) omit document-quality and evidence-sufficiency signals.
+- **Decision**: Lock TrustDoc's core research contribution as a **resource-efficient, multi-signal calibrated reliability estimator and 3-way selective policy (`ANSWER / REVIEW / ABSTAIN`)** fusing predictive uncertainty, evidence relevance/sufficiency, answer-evidence consistency, and document/OCR quality. Evaluate across two progressive tracks:
+  1. **Track 1 (FUNSD)**: Form entity classification, key-value relation extraction, OCR-vs-oracle ablation, and synthetic noise degradation.
+  2. **Track 2 (Document QA + Unanswerable)**: Grounded Document QA (e.g., DocVQA validation/subsplits + layout/entity-perturbed unanswerable queries inspired by `VRD-UQA`) evaluated with `ANLS`, `EM`, `AURC`, `ECE`, `Brier`, and Apple Silicon latency/memory.
+- **Rationale**: Bridges the gap between structured form understanding (already validated in Phase 1–3) and verifiable, abstention-capable Document QA within local Apple Silicon compute constraints.
