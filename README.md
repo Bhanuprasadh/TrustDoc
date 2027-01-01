@@ -1,49 +1,29 @@
 # TrustDoc — Trustworthy AI for Intelligent Document Understanding
 
-## Overview
+**TrustDoc** is a reproducible M.Tech research and engineering project investigating **evidence-grounded, calibrated, and resource-efficient document intelligence** under local Apple Silicon compute constraints.
 
-TrustDoc is an M.Tech research and engineering project investigating trustworthy, evidence-grounded and resource-efficient document understanding.
+## Key Capabilities & Findings
 
-## Research Focus
+- **OCR & Multimodal Layout Understanding**: Self-contained `RapidOCR` extraction (`95.07%` entity recall on FUNSD test) paired with sliding-window whole-document `DistilBERT` and `LayoutLMv3` (`0.7923` Oracle / `0.7335` RapidOCR held-out test Macro F1) + post-hoc Temperature Scaling.
+- **Spatial-Hybrid Retrieval & Document QA**: BM25, TF-IDF, dense `MiniLM`, and 2D spatial-neighbor expansion (`0.4675` Oracle test `Recall@5`), evaluated across `RoBERTa-SQuAD2` and `LayoutLM-DocQA` (`651` validation / `898` held-out test queries with `35%` cross-document unanswerable items).
+- **Calibrated Multi-Signal Selective Answering (`ANSWER / REVIEW / ABSTAIN`)**: Fuses predictive uncertainty, question/answer lexical grounding, spatial key-value alignment, cross-encoder NLI support (`nli-deberta-v3-small`), and OCR/image quality to cut QA reliability `ECE` by `>91%` (`0.3326 -> 0.0275` RapidOCR test; `0.3401 -> 0.0154` Oracle test), lift unanswerable `AUROC` (`0.7915 -> 0.9050` RapidOCR; `0.9864` Oracle), and keep `ANSWER`-bucket unanswerable leaks at `0.55%` (`1/182`) with `74.18%` valid precision.
+- **Zero-Overhead Mergeable LoRA (`r=8`)**: Pure-PyTorch LoRA reduces trainable parameters to `0.23%–0.24%` (`<= 6e-6` merge diff) and cuts `DistilBERT` overconfidence (`ECE 0.1284 -> 0.0242`).
+- **End-to-End Inference & CLI**: Unified `TrustDocPipeline` ([pipeline.py](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/src/trustdoc/pipeline.py)) and `trustdoc` CLI ([cli.py](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/src/trustdoc/cli.py)) with visual evidence overlays (`~1.6–2.6s` per query on Apple Silicon CPU).
 
-- Multimodal document understanding.
-- Evidence retrieval and alignment.
-- Answer verification.
-- Uncertainty calibration.
-- Selective answering.
-- Resource-efficient artificial intelligence.
-
-## Proposed Architecture
-
-Document Input → Preprocessing → OCR → Multimodal Representation → Evidence Retrieval → Question Answering → Verification → Uncertainty Estimation → Decision.
-
-## Technology Stack
-
-Python, NumPy, Pandas, Scikit-learn, PyTorch, OpenCV, Hugging Face Transformers, FAISS, FastAPI and React.
-
-Additional dependencies will be introduced incrementally.
-
-## Environment Setup
-
-Requirements: Python 3.11, uv and Git.
+## Quickstart & Verification
 
 ```bash
 uv sync
-uv run pytest -v
+uv run mypy src
 uv run ruff check .
+uv run pytest -v
+
+# Run end-to-end inference demo on a scanned form image
+uv run trustdoc --image data/raw/funsd/dataset/training_data/images/0000971160.png --question "What is the DATE?"
 ```
 
-## Research Documentation
+## Repository Navigation
 
-- RESEARCH.md — Research objectives.
-- ROADMAP.md — Development milestones.
-- research/ — Literature review, hypotheses and experiments.
-- docs/ — Architecture and technical documentation.
-
-## Project Status
-
-Research and development in progress.
-
-## Research Integrity
-
-All reported experimental results must be reproducible and supported by actual execution. Proposed research contributions remain provisional until validated.
+- **Manuscript & Thesis**: [manuscript.md](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/research/paper/manuscript.md) | [thesis.md](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/research/thesis/thesis.md)
+- **Research Records**: [papers.csv](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/research/literature_review/papers.csv) | [gap_analysis.md](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/research/research_gap/gap_analysis.md) | [funsd_test_error_analysis.md](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/research/error_analysis/funsd_test_error_analysis.md)
+- **Project Documentation**: [PROJECT_STATUS.md](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/docs/PROJECT_STATUS.md) | [ROADMAP.md](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/docs/ROADMAP.md) | [EXPERIMENT_LOG.md](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/docs/EXPERIMENT_LOG.md) | [ARCHITECTURE.md](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/docs/ARCHITECTURE.md)

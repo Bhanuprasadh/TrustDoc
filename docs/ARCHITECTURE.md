@@ -1,67 +1,46 @@
 # TrustDoc — System Architecture
 
-## 1. Currently Implemented Architecture (Phase 3 Baseline)
+## 1. End-to-End Implemented Architecture
 
-The current codebase implements a modular tabular/neural entity classification pipeline on FUNSD oracle inputs:
-
-```text
-FUNSD Raw JSON + PNG (data/raw/funsd/dataset)
-  │
-  ├──▶ trustdoc.datasets.funsd (FUNSDDataset)
-  ├──▶ trustdoc.datasets.validation (validate_document, is_valid_box)
-  │
-  ▼
-trustdoc.features.entity_features (extract_entity_features: 20 spatial + lexical features)
-  │
-  ▼
-Train-Only StandardScaler ──▶ data/processed/funsd/{train,validation}_scaled.npz
-  │
-  ├──▶ trustdoc.models.classical (LogisticRegression, RandomForestClassifier)
-  ├──▶ trustdoc.models.numpy_nn (NumpyMLP, SGD, numerical gradient_check)
-  └──▶ trustdoc.models.torch_nn (TorchMLP, balanced_class_weights, NumPy transfer)
-         │
-         ▼
-Validation Evaluation & Post-Hoc Reliability Scripts (scripts/15, 16, 21)
-  ──▶ artifacts/experiments/<EXPERIMENT_ID>/ (metrics, predictions, calibration, risk-coverage)
-```
-
-### Package Layout (`src/trustdoc/`)
-
-- `datasets/`: Dataset loading and structural integrity validation.
-- `features/`: Handcrafted 20-dimensional entity feature extraction.
-- `models/classical/`: Scikit-learn baseline wrappers.
-- `models/numpy_nn/`: Pure NumPy MLP, activations, losses, initializers, SGD, gradient check, trainer.
-- `models/torch_nn/`: PyTorch MLP, parameter conversion to/from NumPy, class-weighted loss helpers, trainer.
-- `core/`, `schemas/`: Reserved placeholders for unified decision policies, reliability estimators, and Pydantic data contracts.
-
-## 2. Target End-to-End TrustDoc Architecture (Research Vision)
+TrustDoc executes an eight-stage modular document understanding, evidence verification, and calibrated selective-answering pipeline:
 
 ```text
-Document Input (Image / PDF)
+Document Input (Image PNG + Query)
   │
   ▼
-[1. Preprocessing & Quality Assessment] ──▶ Quality Signals (blur, resolution, OCR confidence)
+[1. Preprocessing & Quality] ──▶ trustdoc.preprocessing (laplacian sharpness, contrast, degradation)
   │
   ▼
-[2. OCR & Layout Extraction] ──▶ Words, Entities, Bounding Boxes, Reading Order
+[2. OCR & Region Ordering]  ──▶ trustdoc.ocr.RapidOCRExtractor (lines, polygons, confidences)
   │
   ▼
-[3. Multimodal Document Representation] ──▶ Text + Spatial Layout + Visual Embeddings
+[3. Multimodal Encoders]    ──▶ trustdoc.models.{classical, numpy_nn, torch_nn, transformers (+ lora)}
   │
-  ├──▶ [4. Evidence Retrieval & Indexing] ──▶ Top-K Candidate Evidence Regions
-  │
-  ▼
-[5. Document Question Answering] ──▶ Candidate Answer + Attention/Grounding Spans
+  ├──▶ [4. Spatial Retrieval] ─▶ trustdoc.retrieval (BM25, TF-IDF, MiniLM + 2-neighbor expansion)
   │
   ▼
-[6. Evidence Verification] ──▶ Relevance, Sufficiency & Answer-Evidence Consistency
+[5. Document QA Baselines]  ──▶ trustdoc.qa (RoBERTa-SQuAD2, LayoutLM-DocQA -> answer, conf, margin)
   │
   ▼
-[7. Calibrated Reliability & Uncertainty Estimator] ──▶ Calibrated Risk Score
+[6. Evidence Verification]  ──▶ trustdoc.verification (anchor/answer grounding, proximity, nli-deberta-v3-small)
   │
   ▼
-[8. Selective Decision Policy]
-  ├──▶ ANSWER  (high confidence + sufficient verified evidence)
-  ├──▶ REVIEW  (moderate uncertainty / partial or conflicting evidence)
-  └──▶ ABSTAIN (high risk / insufficient evidence / OOD or degraded input)
+[7. Reliability Calibration]──▶ trustdoc.core (TemperatureScaler, MultiSignalReliabilityEstimator, GroupKFold)
+  │
+  ▼
+[8. Three-Way Selective Policy] (TrustDocPipeline + CLI + PIL Evidence Overlay)
+  ├──▶ ANSWER  (r >= 0.65 & non-empty answer)
+  ├──▶ REVIEW  (0.35 <= r < 0.65 & non-empty answer)
+  └──▶ ABSTAIN (r < 0.35 or empty output)
 ```
+
+## 2. Package Layout (`src/trustdoc/`)
+
+- `schemas/`: Strict Pydantic contracts (`document.py`, `evaluation.py`, `qa.py`, `trustworthiness.py`).
+- `datasets/` & `features/`: FUNSD loader, integrity validator, word-level entity alignment (`funsd_entities.py`), and 20 tabular entity features (`entity_features.py`).
+- `preprocessing/` & `ocr/`: Image sharpness/contrast metrics, synthetic corruptions, ONNX RapidOCR extraction, reading-order sorting, and Levenshtein alignment.
+- `models/`: Pure NumPy MLP (`numpy_nn/`), PyTorch MLP with NumPy weight transfer (`torch_nn/`), scikit-learn baselines (`classical/`), and sliding-window Transformers + mergeable `LoRALinear` (`transformers/`).
+- `retrieval/` & `qa/`: Document region indexing (`BM25`, `TF-IDF`, `MiniLM`, spatial neighbors), FUNSD answerable+unanswerable QA dataset builder, ANLS/EM/F1 metrics, and QA inference wrappers.
+- `verification/` & `core/`: Question/answer region matching, spatial alignment, batch NLI verification (`extract_verification_signals_batch`), temperature scaling, OOF `GroupKFold` reliability estimation, and 3-way policy logic.
+- `evaluation/`: Classification, calibration (`ECE`, `Brier`, `NLL`), selective risk (`AURC`, `Risk@Cov`), confusion/reliability plotting, and multi-seed aggregation.
+- `pipeline.py` & `cli.py`: Production-oriented `TrustDocPipeline` inference orchestration, visual overlay renderer, and `trustdoc` CLI entrypoint.

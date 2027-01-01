@@ -1,8 +1,8 @@
 # TrustDoc — Next Steps
 
-Ordered queue of next actionable tasks. Work on one logically complete unit at a time.
+All planned milestones (`M1`–`M13`, Phases `0`–`14`) are complete and verified.
 
-## 1. Research Publication Manuscript & M.Tech Thesis (`Phase 13–14 / M13` — Priority: High)
-- Author the complete peer-reviewed conference/journal manuscript in `research/paper/manuscript.md` (Abstract, Introduction, Related Work citing `P001`–`P014`, Research Gap, Methodology, Mathematical Formulation, Experimental Setup, Validation + Locked Held-Out Test Results, Ablations, Error Analysis & Limitations, Conclusion, References).
-- Author the comprehensive M.Tech thesis document in `research/thesis/thesis.md` synthesizing the full engineering and research arc (`M1`–`M13`).
-- Perform final reproducibility & repository audit and push publication deliverables to GitHub.
+## Potential Future Extensions
+1. **Domain-Adapted NLI Verifier**: Fine-tune `nli-deberta-v3-small` on template-linearized key-value tuples to reduce pipe-serialization false abstentions on phone/fax/code fields.
+2. **Cross-Benchmark Generalization**: Extend the validated FUNSD pipeline to multi-page `DocVQA`, `MMDocRAG`, and `VRD-UQA` splits.
+3. **Interactive UI Wrapper**: Optionally expose `TrustDocPipeline` over FastAPI/web frontend using existing visual overlay outputs.
