@@ -112,3 +112,11 @@
 - Executed `FUNSD-EFFICIENCY-LORA-001` (`scripts/27_run_efficiency_and_lora.py`): `LoRA (r=8)` reduced trainable parameters to `0.23%` (DistilBERT) and `0.24%` (LayoutLMv3), cut LayoutLMv3 CPU training time by `25%`, merged with `<= 6e-6` output diff, and regularized calibration (`DistilBERT` ECE `0.1284 → 0.0242`).
 - Implemented `TrustDocPipeline` + `render_evidence_overlay` in `src/trustdoc/pipeline.py`, `trustdoc` CLI entrypoint in `src/trustdoc/cli.py`, demo wrapper `scripts/28_demo_trustdoc.py`, and integration tests in `tests/integration/test_end_to_end_pipeline.py`.
 - Persisted fitted RapidOCR reliability estimator to `artifacts/models/trustdoc_reliability_rapidocr.joblib`.
+
+
+## Phase 12 — Locked Held-Out FUNSD Test Evaluation & Error Analysis (`FUNSD-FINAL-TEST-001`)
+
+- Extracted `extract_verification_signals_batch` into `src/trustdoc/verification/evidence.py`.
+- Created [funsd_final_test.yaml](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/configs/experiments/funsd_final_test.yaml) and [29_run_final_test_evaluation.py](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/scripts/29_run_final_test_evaluation.py) to run a one-time zero-leakage evaluation across all 50 official FUNSD held-out test documents (`2,332` entities, `898` QA queries).
+- Verified generalizability across entity classification (`LayoutLMv3` Oracle `0.7923` F1 -> `0.0266` temp-scaled ECE; `LayoutLMv3 + RapidOCR` `0.7335` F1 -> `0.0362` temp-scaled ECE), RapidOCR (`95.07%` recall, `0.7668` ANLS, `34.45%` exact match), retrieval (`0.4675` Oracle R@5), QA (`0.5648` Oracle / `0.4414` RapidOCR ANLS), and frozen `TrustDoc` selective answering (`0.0154` Oracle / `0.0275` RapidOCR ECE; `0.9864` / `0.9050` AUROC; RapidOCR `ANSWER` bucket `74.18%` precision with `0.55%` unanswerable leak).
+- Authored case-level diagnostic analysis in `research/error_analysis/funsd_test_error_analysis.md`.

@@ -14,6 +14,7 @@ from trustdoc.core import (
 )
 from trustdoc.schemas import (
     BoundingBox,
+    DocumentQualityMetrics,
     DocumentRegion,
     QAExample,
     QAPrediction,
@@ -25,6 +26,7 @@ from trustdoc.verification import (
     build_verification_premise,
     compute_answer_grounding_signals,
     compute_question_grounding_signals,
+    extract_verification_signals_batch,
 )
 
 
@@ -170,3 +172,82 @@ def test_oof_reliability_policy_and_evaluation():
     reasons = explain_signals(bad_sig)
     assert "weak_question_grounding" in reasons
     assert "weak_nli_evidence_support" in reasons
+
+
+def test_extract_verification_signals_batch():
+    regions = [
+        DocumentRegion(
+            region_id="r1",
+            document_id="d1",
+            text="Invoice Date:",
+            box=BoundingBox(x1=20, y1=40, x2=120, y2=60),
+            source="ocr",
+        ),
+        DocumentRegion(
+            region_id="r2",
+            document_id="d1",
+            text="12/05/2025",
+            box=BoundingBox(x1=140, y1=40, x2=240, y2=60),
+            source="ocr",
+        ),
+    ]
+    qual = DocumentQualityMetrics(
+        width=600,
+        height=800,
+        laplacian_variance=2500.0,
+        mean_intensity=230.0,
+        contrast_std=40.0,
+        foreground_ratio=0.05,
+        ocr_line_count=2,
+        mean_ocr_confidence=0.92,
+        min_ocr_confidence=0.88,
+        low_conf_ratio=0.0,
+    )
+    exs = [
+        QAExample(
+            example_id="e1",
+            document_id="d1",
+            question="What is the Invoice Date?",
+            question_text_raw="Invoice Date:",
+            answers=["12/05/2025"],
+            is_answerable=True,
+        ),
+        QAExample(
+            example_id="e2",
+            document_id="d1",
+            question="What is the Signature?",
+            question_text_raw="Signature:",
+            answers=[],
+            is_answerable=False,
+        ),
+    ]
+    preds = [
+        QAPrediction(
+            example_id="e1",
+            document_id="d1",
+            question="What is the Invoice Date?",
+            predicted_answer="12/05/2025",
+            confidence=0.95,
+            score_margin=3.0,
+            latency_ms=5.0,
+        ),
+        QAPrediction(
+            example_id="e2",
+            document_id="d1",
+            question="What is the Signature?",
+            predicted_answer="",
+            confidence=0.0,
+            score_margin=-2.0,
+            latency_ms=5.0,
+        ),
+    ]
+    verifier = NLIVerifier(score_callable=lambda pairs: [(0.9, 0.05) for _ in pairs])
+    df, objs = extract_verification_signals_batch(
+        exs, preds, {"d1": regions}, {"d1": qual}, verifier
+    )
+    assert len(df) == 2 and len(objs) == 2
+    assert list(df.columns) == list(ALL_SIGNAL_COLUMNS)
+    assert objs[0].has_answer == pytest.approx(1.0)
+    assert objs[0].nli_support_margin == pytest.approx(0.85)
+    assert objs[1].has_answer == pytest.approx(0.0)
+    assert objs[1].nli_support_margin == pytest.approx(-1.0)

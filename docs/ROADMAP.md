@@ -19,7 +19,7 @@ Status legend: `[x]` completed, `[-]` partially completed / in progress, `[ ]` p
 | **M10** | Robustness & out-of-distribution evaluation | Phase 9 / 12 | `[x]` |
 | **M11** | Resource-efficient optimization & profiling | Phase 10 | `[x]` |
 | **M12** | Integrated end-to-end TrustDoc system & demo app | Phase 11 | `[x]` |
-| **M13** | Comprehensive ablations, research paper & M.Tech thesis | Phase 12–14 | `[ ]` |
+| **M13** | Comprehensive ablations, research paper & M.Tech thesis | Phase 12–14 | `[-]` |
 
 ## Detailed Phase Checklist
 
@@ -36,7 +36,7 @@ Status legend: `[x]` completed, `[-]` partially completed / in progress, `[ ]` p
 - [x] **Phase 9 — Uncertainty, calibration, selective answering & OOD robustness** (OOF Temperature Scaling, `MultiSignalReliabilityEstimator`, 3-way `ANSWER/REVIEW/ABSTAIN` policy, matched-coverage `AURC`, and synthetic scan degradation benchmarks in `src/trustdoc/core/`).
 - [x] **Phase 10 — Resource-efficient optimization** (pure-PyTorch `LoRA` with exact weight merging, 0.23–0.24% trainable parameters, and stage-by-stage Apple Silicon latency profiling).
 - [x] **Phase 11 — Application development** (`TrustDocPipeline` in `src/trustdoc/pipeline.py`, `trustdoc` CLI + evidence overlay renderer, and integration test suite in `tests/integration/`).
-- [ ] **Phase 12 — Comparative experiments and ablation studies** (multi-seed significance testing across modalities, verifiers, and calibrators).
+- [x] **Phase 12 — Comparative experiments, locked held-out test evaluation & error analysis** (`FUNSD-FINAL-TEST-001` on all 50 official test docs, `898` QA queries, and qualitative failure analysis).
 - [ ] **Phase 13 — Thesis and research manuscript** (`research/paper/manuscript.md`, `research/thesis/thesis.md`).
 - [ ] **Phase 14 — Publication preparation and submission** (venue selection, camera-ready reproducibility package).
 

@@ -165,3 +165,47 @@ Configuration: [efficiency_and_lora.yaml](file:///Users/bhanuprasadh/Desktop/KLU
 2. **LoRA Regularizes Calibration**: Freezing pretrained attention representations eliminated severe Transformer overconfidence on small data (`DistilBERT` ECE fell `5.3x` from `0.1284 → 0.0242`; `LayoutLMv3` ECE improved `0.0679 → 0.0604`), trading `1.6–3.6` accuracy points (`8–11%` relative Macro F1 drop on minority classes).
 3. **End-to-End `TrustDocPipeline` Stage Latency (Apple Silicon CPU)**:
    - Answerable query (`1.55s` RapidOCR + `0.12s` LayoutLM-DocQA + `0.96s` Verification/NLI + `0.004s` Reliability Policy = **`2.63s` total**); Unanswerable abstention (`1.39s` OCR + `0.15s` QA + `0.03s` Verification = **`1.58s` total**).
+
+
+## Phase 12 — Locked Held-Out FUNSD Test Evaluation (`FUNSD-FINAL-TEST-001`)
+
+Configuration: [funsd_final_test.yaml](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/configs/experiments/funsd_final_test.yaml) (`50` official held-out test docs, `2,332` entities, `898` QA queries: `584` answerable + `314` cross-doc unanswerable). All scalers, weights, temperature scalars, and reliability estimators were fitted **strictly on train/validation splits** prior to this single locked test pass.
+
+### A. Held-Out Test OCR & Entity Classification (`2,332` Test Entities)
+
+- **RapidOCR Test Extraction (`2,270` non-empty entities)**: `95.07%` entity detection recall (`2,157 / 2,270`), `0.7668` ANLS, `34.45%` exact match, `0.9400` mean OCR confidence, `1.12 s/page` mean CPU runtime.
+
+| Model | Acc | Macro F1 | Raw ECE | Temp-Scaled ECE (`val T`) | Raw AURC | Raw → Scaled High-Conf Err (`>= 0.9`) |
+|---|---:|---:|---:|---:|---:|---:|
+| `LogisticRegression` (20 feat) | 0.6810 | 0.5524 | 0.0309 | — | 0.1963 | 42 |
+| `TorchMLP` (20-64-32-4) | 0.7200 | 0.6308 | 0.0355 | 0.0349 (`0.9979`) | 0.1438 | 27 → 27 |
+| `RandomForest` (20 feat) | 0.7513 | 0.6450 | 0.0280 | — | 0.1129 | 25 |
+| `DistilBERT` (Text-Only Oracle) | 0.7676 | 0.6749 | 0.0984 | **0.0225** (`1.4886`) | 0.1119 | 185 → 59 |
+| `LayoutLMv3` (Multimodal Oracle) | **0.8606** | **0.7923** | 0.0608 | **0.0266** (`1.3339`) | **0.0749** | 157 → 95 |
+| `LayoutLMv3` (Multimodal + RapidOCR) | 0.7942 | 0.7335 | 0.0861 | **0.0362** (`1.3339`) | 0.0832 | 146 → 73 |
+
+### B. Held-Out Test Document Retrieval & QA (`898` Queries)
+
+- **Retrieval (`584` answerable)**: `dense_spatial` (`MiniLM + 2 spatial neighbors`) achieved `0.4675` Oracle `Recall@5` (vs `0.2517` pure dense, `0.1473` BM25) and `0.4247` RapidOCR `Recall@5`.
+- **Document QA (`584` ans / `314` unans)**:
+  - `RoBERTa-SQuAD2` (`dense_spatial`): Oracle ANLS `0.1479` (RapidOCR `0.1316`), Unsupported `4.14%` (`3.82%`).
+  - `LayoutLM-DocQA` (`dense_spatial`): Oracle ANLS `0.3181` (RapidOCR `0.2587`), Unsupported `30.25%` (`32.17%`).
+  - `LayoutLM-DocQA` (`full_page`): Oracle EM `0.5120` / ANLS **`0.5648`** (`62.42%` unsupported); RapidOCR EM `0.3356` / ANLS **`0.4414`** (`55.41%` unsupported).
+
+### C. Frozen Selective QA & 3-Way Policy Generalization (`H2`, `H3`)
+
+| Track | Method | ECE ↓ | Brier ↓ | NLL ↓ | AURC ↓ | AUROC ↑ | Risk@30% ↓ | Unsup@30% ↓ | Risk@50% ↓ | Unsup@50% ↓ |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Oracle | `1_base_confidence` | 0.3401 | 0.3293 | 1.6216 | 0.3825 | 0.8129 | 0.3256 | 13.38% | 0.3868 | 23.89% |
+| Oracle | `2_temperature_scaling` | 0.1624 | 0.2138 | 0.6078 | 0.3825 | 0.8129 | 0.3053 | 10.19% | 0.3913 | 23.89% |
+| Oracle | `3_confidence_calibrator_only` | **0.0126** | 0.1789 | 0.5166 | 0.3824 | 0.8154 | 0.3129 | 11.78% | 0.3920 | 23.89% |
+| Oracle | `4_verification_signals_only` | 0.0180 | 0.1141 | 0.3447 | 0.3196 | **0.9923** | 0.1852 | **0.00%** | **0.2739** | **0.00%** |
+| Oracle | `5_trustdoc_multi_signal` | 0.0154 | **0.1118** | **0.3366** | **0.3062** | 0.9864 | **0.1673** | **0.00%** | 0.2829 | **0.00%** |
+| RapidOCR | `1_base_confidence` | 0.3326 | 0.3399 | 1.7285 | 0.4322 | 0.7915 | 0.3835 | 16.24% | 0.4442 | 24.20% |
+| RapidOCR | `2_temperature_scaling` | 0.1613 | 0.2122 | 0.6060 | 0.4322 | 0.7915 | 0.3273 | 10.83% | 0.4427 | 23.57% |
+| RapidOCR | `3_confidence_calibrator_only` | **0.0194** | 0.1638 | 0.4775 | 0.4326 | 0.7875 | 0.3631 | 13.38% | 0.4390 | 23.57% |
+| RapidOCR | `4_verification_signals_only` | 0.0251 | 0.1498 | 0.4436 | 0.4430 | **0.9390** | **0.3210** | **0.32%** | 0.4418 | **3.50%** |
+| RapidOCR | `5_trustdoc_multi_signal` (frozen) | 0.0275 | **0.1420** | **0.4218** | **0.4206** | 0.9050 | 0.3213 | **0.32%** | **0.4071** | 5.73% |
+
+- **3-Way Operational Triage (`RapidOCR`, frozen estimator)**: `ANSWER` (`182` queries, `20.27%`) hits **`74.18%` valid answer precision** with only **`0.55%` (`1/182`) unanswerable leaks**; `REVIEW` (`207`, `23.05%`) yields `50.24%` valid precision; `ABSTAIN` (`509`, `56.68%`) isolates **`59.53%` unanswerable** queries and catches `123` high-confidence hallucinations (`raw conf >= 0.6`).
+- Detailed case-level diagnosis is recorded in [funsd_test_error_analysis.md](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/research/error_analysis/funsd_test_error_analysis.md).

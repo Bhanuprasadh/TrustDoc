@@ -1,0 +1,68 @@
+experiment_id: FUNSD-FINAL-TEST-001
+
+dataset:
+  name: FUNSD
+  raw_path: data/raw/funsd/dataset
+  processed_path: data/processed/funsd
+  ocr_cache_path: data/processed/funsd_ocr
+  split_config: configs/datasets/funsd_splits.json
+  unanswerable_ratio: 0.35
+  seed: 42
+
+ocr:
+  low_conf_threshold: 0.70
+  y_tolerance: 12.0
+  iou_threshold: 0.25
+  ocr_cover_threshold: 0.50
+
+entity_models:
+  logreg_checkpoint: artifacts/experiments/FUNSD-LOGREG-001/best_model.joblib
+  rf_checkpoint: artifacts/experiments/FUNSD-RF-001/best_model.joblib
+  torch_mlp_checkpoint: artifacts/experiments/FUNSD-TORCH-MLP-001/best_model.pt
+  torch_mlp_val_preds: artifacts/experiments/FUNSD-TORCH-MLP-001/validation_predictions.csv
+  distilbert_model_name: distilbert-base-uncased
+  layoutlmv3_model_name: microsoft/layoutlmv3-base
+  layoutlmv3_checkpoint: artifacts/experiments/FUNSD-LAYOUTLMV3-ORACLE-001/best_model.pt
+  layoutlmv3_val_preds: artifacts/experiments/FUNSD-LAYOUTLMV3-ORACLE-001/validation_predictions.csv
+  epochs: 8
+  batch_size: 4
+  learning_rate: 5.0e-5
+  weight_decay: 0.01
+  max_length: 512
+  max_subwords: 470
+  context_overlap_words: 32
+  seed: 42
+
+retrieval:
+  top_k: 5
+  dense_model_name: sentence-transformers/all-MiniLM-L6-v2
+  neighbors_per_seed: 2
+  max_distance_px: 350.0
+  iou_threshold: 0.25
+
+qa_models:
+  extractive_text:
+    model_name: deepset/roberta-base-squad2
+    max_length: 384
+  layout_docqa:
+    model_name: impira/layoutlm-document-qa
+    max_length: 512
+
+verification_and_calibration:
+  nli_model_name: cross-encoder/nli-deberta-v3-small
+  nli_max_length: 256
+  nli_batch_size: 16
+  val_qa_examples: artifacts/experiments/FUNSD-RETRIEVAL-QA-001/funsd_val_qa_examples.json
+  val_qa_predictions: artifacts/experiments/FUNSD-RETRIEVAL-QA-001/qa_predictions.json
+  val_oracle_signals: artifacts/experiments/TRUSTDOC-VERIFICATION-SELECTIVE-001/layoutlm_full_page_oracle/verification_signals.csv
+  val_rapidocr_signals: artifacts/experiments/TRUSTDOC-VERIFICATION-SELECTIVE-001/layoutlm_full_page_rapidocr/verification_signals.csv
+  val_rapidocr_decisions: artifacts/experiments/TRUSTDOC-VERIFICATION-SELECTIVE-001/layoutlm_full_page_rapidocr/decisions.json
+  frozen_rapidocr_estimator: artifacts/models/trustdoc_reliability_rapidocr.joblib
+  logistic_c: 1.0
+  anls_correct_threshold: 0.5
+  target_coverages: [0.3, 0.5, 0.7, 0.8]
+  policy_tau_low: 0.35
+  policy_tau_high: 0.65
+
+output:
+  directory: artifacts/experiments/FUNSD-FINAL-TEST-001
