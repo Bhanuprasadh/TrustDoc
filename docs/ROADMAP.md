@@ -11,7 +11,7 @@ Status legend: `[x]` completed, `[-]` partially completed / in progress, `[ ]` p
 | **M2** | Literature review & research gap locking | Continuous / M2 | `[x]` |
 | **M3** | Dataset validation, splits, EDA & tabular feature pipeline | Phase 1 | `[x]` |
 | **M4** | Scratch ANN, PyTorch equivalence & classical baselines | Phase 2–3 | `[x]` |
-| **M5** | Document preprocessing, OCR & NLP/layout-aware understanding | Phase 4–5 | `[ ]` |
+| **M5** | Document preprocessing, OCR & NLP/layout-aware understanding | Phase 4–5 | `[-]` |
 | **M6** | Evidence retrieval & grounding | Phase 6 | `[ ]` |
 | **M7** | Document question answering (extractive/generative) | Phase 7 | `[ ]` |
 | **M8** | Evidence alignment & claim verification | Phase 8 | `[ ]` |
@@ -28,7 +28,7 @@ Status legend: `[x]` completed, `[-]` partially completed / in progress, `[ ]` p
 - [x] **Phase 2 — ANN implementation from scratch** (`NumpyMLP` 20-64-32-4, numerical gradient check max rel error `1.12e-10`, `FUNSD-NUMPY-MLP-001` baseline + reliability plots).
 - [x] **Phase 3 — PyTorch MLP and classification baselines** (`TorchMLP` NumPy equivalence, `FUNSD-TORCH-MLP-001`, `FUNSD-TORCH-MLP-WEIGHTED-001`, `FUNSD-LOGREG-001`, `FUNSD-RF-001`).
 - [x] **Phase 3b (Hygiene) — Shared evaluation module & multi-seed support** (`trustdoc.schemas`, `trustdoc.evaluation`, refactored scripts, and 5-seed baseline suite).
-- [ ] **Phase 4 — Document preprocessing and OCR** (OCR integration, OCR-vs-oracle comparison, document quality metrics).
+- [x] **Phase 4 — Document preprocessing and OCR** (`RapidOCRExtractor`, image quality metrics, synthetic degradation helpers, OCR-vs-FUNSD evaluation, cached train/val OCR JSONs).
 - [ ] **Phase 5 — Layout and multimodal understanding** (pretrained text encoders, LayoutLM / LayoutLMv3, feature/modality ablations, key-value linking).
 - [ ] **Phase 6 — Evidence retrieval** (region indexing, sparse/dense retrieval, Recall@K / MRR).
 - [ ] **Phase 7 — Document question answering** (QA dataset setup e.g. DocVQA + unanswerable cases, QA baselines, EM / ANLS).

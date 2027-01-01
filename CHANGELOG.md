@@ -65,3 +65,12 @@
 - Reviewed and verified metadata, methodologies, datasets, metrics, findings, and limitations for all 14 core papers (`P001`–`P014`, 2017–2026) in `research/literature_review/papers.csv` and `research/literature_review/notes.md`.
 - Locked the TrustDoc research gap (`research/research_gap/gap_analysis.md`, `RD-0005`): lightweight, Apple-Silicon-compatible multi-signal reliability estimation and 3-way selective answering (`ANSWER / REVIEW / ABSTAIN`) fusing predictive uncertainty, evidence relevance/sufficiency, consistency, and document/OCR quality.
 - Refined research hypotheses (`H1`–`H4`) and validation requirements in `research/hypotheses/hypotheses.md`.
+
+## Phase 4 — Document Preprocessing, Image Quality & RapidOCR Baseline
+
+- Added `rapidocr-onnxruntime` (`onnxruntime`, `opencv-python`, `shapely`) for self-contained Apple Silicon OCR without external system binaries.
+- Added document/OCR schemas (`BoundingBox`, `OCRLine`, `DocumentQualityMetrics`, `OCRDocumentResult`) in `src/trustdoc/schemas/document.py`.
+- Implemented image quality metrics (`laplacian_variance`, `mean_intensity`, `contrast_std`, `foreground_ratio`) and deterministic synthetic degradation utilities in `src/trustdoc/preprocessing/quality.py`.
+- Implemented `RapidOCRExtractor`, reading-order sorting, and OCR-vs-FUNSD alignment/ANLS evaluation in `src/trustdoc/ocr/`.
+- Extracted and cached OCR for `119` train (`0.9611` entity recall, `0.7857` ANLS) and `30` validation (`0.9457` entity recall, `0.8052` ANLS, `0.4059` exact match despite `0.9516` mean OCR confidence) documents while keeping the `50` test documents untouched.
+- Expanded unit tests to 162 passing tests (`tests/unit/test_preprocessing_and_ocr.py`).

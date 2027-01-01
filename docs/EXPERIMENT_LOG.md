@@ -38,3 +38,17 @@ Configuration: [multiseed_baselines.yaml](file:///Users/bhanuprasadh/Desktop/KLU
 
 - **Seed 42 Optimism**: Seed `42` gave `torch_mlp` `0.6223` Macro F1 and `0.0305` ECE, whereas the 5-seed mean is `0.6122 ± 0.0104` Macro F1 and `0.0431 ± 0.0086` ECE, demonstrating why multi-seed reporting is mandatory.
 - **Calibration vs Selective Ranking**: Although `torch_mlp` achieves lower NLL (`0.7503 ± 0.0114`), Random Forest achieves a much lower AURC (`0.1310 ± 0.0022` vs `0.1703 ± 0.0033`) and lower selective risk at 50% (`0.1153` vs `0.1696`) and 80% coverage (`0.1948` vs `0.2345`).
+
+## FUNSD OCR Baseline (`FUNSD-OCR-001`, RapidOCR ONNX)
+
+Configuration: [funsd_ocr_extraction.yaml](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/configs/experiments/funsd_ocr_extraction.yaml) (`119` train + `30` validation FUNSD docs; `50` test docs untouched).
+
+| Split | Docs | Non-Empty Entities | Entity Recall | Entity Text Sim (ANLS) | Entity Exact Match | Mean Best IoU | Mean OCR Conf | Mean Time/Page (s) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Train | 119 | 5,774 | 0.9611 | 0.7857 | 0.3610 | 0.5762 | 0.9481 | 1.1025 |
+| Validation | 30 | 1,485 | 0.9457 | 0.8052 | 0.4059 | 0.5848 | 0.9516 | 1.2222 |
+
+### OCR Findings
+
+- **OCR Overconfidence vs Exact Match**: While RapidOCR reports `0.9516` mean line confidence on validation (`low_conf_ratio = 0.0210`), exact normalized entity text match is `0.4059` (`ANLS = 0.8052`) and `5.43%` of non-empty entities (`78 / 1,485`) have no overlapping OCR detection.
+- **Implication**: Downstream models and TrustDoc reliability estimators cannot treat OCR confidence or OCR outputs as infallible; OCR-vs-oracle ablations in Phase 5 are empirically justified.

@@ -29,3 +29,9 @@
   1. **Track 1 (FUNSD)**: Form entity classification, key-value relation extraction, OCR-vs-oracle ablation, and synthetic noise degradation.
   2. **Track 2 (Document QA + Unanswerable)**: Grounded Document QA (e.g., DocVQA validation/subsplits + layout/entity-perturbed unanswerable queries inspired by `VRD-UQA`) evaluated with `ANLS`, `EM`, `AURC`, `ECE`, `Brier`, and Apple Silicon latency/memory.
 - **Rationale**: Bridges the gap between structured form understanding (already validated in Phase 1–3) and verifiable, abstention-capable Document QA within local Apple Silicon compute constraints.
+
+## RD-0006: Self-Contained RapidOCR (`rapidocr-onnxruntime`) for Document OCR
+- **Status**: Accepted (`2027-01-01`)
+- **Context**: `tesseract` is not installed on the local environment and relying on external system binaries complicates reproducibility across `uv sync` environments.
+- **Decision**: Adopt `rapidocr-onnxruntime` (PP-OCR ONNX models + OpenCV) inside `src/trustdoc/ocr/` paired with deterministic image-quality metrics (`laplacian_variance`, `mean_intensity`, `contrast_std`, `foreground_ratio`) and synthetic degradation helpers in `src/trustdoc/preprocessing/`.
+- **Rationale**: Pure `uv` wheel installation, fast Apple Silicon CPU inference (`~1.1–1.2s/page`), and native line-level confidence scores + polygons needed for downstream reliability fusion.

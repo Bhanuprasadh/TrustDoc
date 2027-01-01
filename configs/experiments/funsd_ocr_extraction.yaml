@@ -1,0 +1,22 @@
+experiment_id: FUNSD-OCR-001
+
+dataset:
+  name: FUNSD
+  raw_path: data/raw/funsd/dataset
+  split_config: configs/datasets/funsd_splits.json
+  splits_to_process:
+    - train
+    - validation
+
+ocr:
+  engine: rapidocr_onnxruntime
+  low_conf_threshold: 0.7
+  y_tolerance: 10.0
+
+alignment:
+  iou_threshold: 0.25
+  ocr_cover_threshold: 0.5
+
+output:
+  cache_directory: data/processed/funsd_ocr
+  artifact_directory: artifacts/experiments/FUNSD-OCR-001
