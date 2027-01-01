@@ -2,14 +2,12 @@
 
 Ordered queue of next actionable tasks. Work on one logically complete unit at a time.
 
-## 1. Resource-Efficient Optimization & Apple Silicon Profiling (`Phase 10 / M11` — Priority: High)
-- Benchmark `LoRA` / parameter-efficient adaptation (`peft` or lightweight custom LoRA layers) and compact encoder/QA configurations vs full `LayoutLMv3` on Apple M1 memory, model size, and inference latency (`H4`).
-- Measure end-to-end TrustDoc pipeline latency breakdown (OCR + LayoutLM-DocQA + Grounding + NLI + Reliability Estimator).
+## 1. Final Held-Out FUNSD Test Evaluation & Error Analysis (`Phase 12 / M13` — Priority: High)
+- Run the **one-time final locked benchmark evaluation** on the **50 official FUNSD held-out test documents**:
+  - Entity classification (`RandomForest`, `TorchMLP`, `DistilBERT`, `LayoutLMv3` + OOF Temperature Scaling).
+  - RapidOCR extraction & end-to-end Document QA + TrustDoc Multi-Signal Selective Answering (`EM`, `ANLS`, `AURC`, `ECE`, `Brier`, `Unsupported Answer Rate`, 3-way `ANSWER / REVIEW / ABSTAIN`).
+- Perform qualitative failure & error analysis in `research/error_analysis/funsd_test_error_analysis.md`.
 
-## 2. Integrated End-to-End TrustDoc Pipeline, Demo & Integration Tests (`Phase 11 / M12` — Priority: High)
-- Build `src/trustdoc/pipeline.py` (clean end-to-end single-document inference returning `TrustDecisionRecord` with extracted answer, evidence boxes, reliability score, `ANSWER / REVIEW / ABSTAIN`, and diagnostic reasons).
-- Add CLI demo / FastAPI or lightweight local web demo + end-to-end `tests/integration/` suite.
-
-## 3. Final Held-Out Test Evaluation, Error Analysis & Manuscript (`Phase 12–14 / M13` — Priority: High)
-- Lock all hyperparameters and run the **one-time final benchmark evaluation on the 50 held-out FUNSD test documents** (entity classification, retrieval, QA, verification, and selective answering).
-- Document qualitative error analysis (`research/error_analysis/`) and complete `research/paper/manuscript.md` & `research/thesis/thesis.md`.
+## 2. Research Publication Manuscript & M.Tech Thesis (`Phase 13–14 / M13` — Priority: High)
+- Author the complete peer-reviewed-style research paper in `research/paper/manuscript.md` (Abstract, Introduction, Related Work citing `P001`–`P014`, Research Gap, Methodology, Mathematical Formulation, Experimental Setup, Results, Ablations, Limitations, Conclusion, References).
+- Author the comprehensive M.Tech thesis document in `research/thesis/thesis.md`.

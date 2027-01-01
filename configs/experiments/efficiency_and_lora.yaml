@@ -1,0 +1,39 @@
+experiment_id: FUNSD-EFFICIENCY-LORA-001
+
+dataset:
+  name: FUNSD
+  raw_path: data/raw/funsd/dataset
+  split_config: configs/datasets/funsd_splits.json
+  rapidocr_signals_csv: artifacts/experiments/TRUSTDOC-VERIFICATION-SELECTIVE-001/layoutlm_full_page_rapidocr/verification_signals.csv
+  qa_examples_json: artifacts/experiments/FUNSD-RETRIEVAL-QA-001/funsd_val_qa_examples.json
+  qa_predictions_json: artifacts/experiments/FUNSD-RETRIEVAL-QA-001/qa_predictions.json
+
+lora:
+  rank: 8
+  alpha: 16.0
+  dropout: 0.05
+  seed: 42
+  epochs: 10
+  batch_size: 4
+  learning_rate: 3.0e-4
+  weight_decay: 0.01
+  max_length: 512
+  max_subwords: 470
+  context_overlap_words: 32
+
+  distilbert:
+    experiment_id: FUNSD-DISTILBERT-LORA-001
+    model_name: distilbert-base-uncased
+    target_modules: ["q_lin", "v_lin"]
+
+  layoutlmv3:
+    experiment_id: FUNSD-LAYOUTLMV3-LORA-001
+    model_name: microsoft/layoutlmv3-base
+    target_modules: ["query", "value"]
+    epochs: 8
+    device: cpu
+
+estimator_output: artifacts/models/trustdoc_reliability_rapidocr.joblib
+
+output:
+  directory: artifacts/experiments/FUNSD-EFFICIENCY-LORA-001

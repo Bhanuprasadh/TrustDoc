@@ -22,7 +22,7 @@ dependencies = [
 ]
 
 [project.scripts]
-trustdoc = "trustdoc:main"
+trustdoc = "trustdoc.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14.0"]
@@ -46,5 +46,5 @@ python_version = "3.11"
 warn_unused_configs = true
 
 [[tool.mypy.overrides]]
-module = ["sklearn.*", "scipy.*", "pandas", "cv2", "rapidocr_onnxruntime"]
+module = ["sklearn.*", "scipy.*", "pandas", "cv2", "rapidocr_onnxruntime", "joblib"]
 ignore_missing_imports = true

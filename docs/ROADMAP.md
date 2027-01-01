@@ -17,8 +17,8 @@ Status legend: `[x]` completed, `[-]` partially completed / in progress, `[ ]` p
 | **M8** | Evidence alignment & claim verification | Phase 8 | `[x]` |
 | **M9** | Uncertainty estimation, calibration & selective answering | Phase 9 | `[x]` |
 | **M10** | Robustness & out-of-distribution evaluation | Phase 9 / 12 | `[x]` |
-| **M11** | Resource-efficient optimization & profiling | Phase 10 | `[ ]` |
-| **M12** | Integrated end-to-end TrustDoc system & demo app | Phase 11 | `[ ]` |
+| **M11** | Resource-efficient optimization & profiling | Phase 10 | `[x]` |
+| **M12** | Integrated end-to-end TrustDoc system & demo app | Phase 11 | `[x]` |
 | **M13** | Comprehensive ablations, research paper & M.Tech thesis | Phase 12–14 | `[ ]` |
 
 ## Detailed Phase Checklist
@@ -34,8 +34,8 @@ Status legend: `[x]` completed, `[-]` partially completed / in progress, `[ ]` p
 - [x] **Phase 7 — Document question answering** (`651`-query FUNSD answerable+unanswerable benchmark, `RoBERTa-SQuAD2` and `LayoutLM-DocQA` baselines, `EM`/`F1`/`ANLS`/Unsupported Answer Rate).
 - [x] **Phase 8 — Evidence alignment and verification** (question/answer region grounding, directional spatial proximity, and `nli-deberta-v3-small` consistency verification in `src/trustdoc/verification/`).
 - [x] **Phase 9 — Uncertainty, calibration, selective answering & OOD robustness** (OOF Temperature Scaling, `MultiSignalReliabilityEstimator`, 3-way `ANSWER/REVIEW/ABSTAIN` policy, matched-coverage `AURC`, and synthetic scan degradation benchmarks in `src/trustdoc/core/`).
-- [ ] **Phase 10 — Resource-efficient optimization** (Apple Silicon latency/memory profiling, LoRA/distillation/quantization trade-offs).
-- [ ] **Phase 11 — Application development** (reproducible inference CLI/API/UI demo + integration tests).
+- [x] **Phase 10 — Resource-efficient optimization** (pure-PyTorch `LoRA` with exact weight merging, 0.23–0.24% trainable parameters, and stage-by-stage Apple Silicon latency profiling).
+- [x] **Phase 11 — Application development** (`TrustDocPipeline` in `src/trustdoc/pipeline.py`, `trustdoc` CLI + evidence overlay renderer, and integration test suite in `tests/integration/`).
 - [ ] **Phase 12 — Comparative experiments and ablation studies** (multi-seed significance testing across modalities, verifiers, and calibrators).
 - [ ] **Phase 13 — Thesis and research manuscript** (`research/paper/manuscript.md`, `research/thesis/thesis.md`).
 - [ ] **Phase 14 — Publication preparation and submission** (venue selection, camera-ready reproducibility package).

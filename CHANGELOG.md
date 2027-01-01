@@ -105,3 +105,10 @@
   - Entity OOF Temperature Scaling: `ECE 0.0679 → 0.0289` (`-57%`), high-confidence errors `71 → 47`.
   - Synthetic scan degradation benchmark (`blur`, `gaussian_noise`, `downscale`) showing sharpness/OCR confidence collapse tracking accuracy & calibration failure.
 - Expanded unit tests to 171 passing tests (`tests/unit/test_verification_and_core.py`).
+
+## Phase 10–11 — LoRA Optimization, End-to-End TrustDocPipeline & CLI Demo
+
+- Implemented pure-PyTorch `LoRALinear`, weight-merging (`merge_all_lora_weights`), and parameter efficiency helpers in `src/trustdoc/models/transformers/lora.py`.
+- Executed `FUNSD-EFFICIENCY-LORA-001` (`scripts/27_run_efficiency_and_lora.py`): `LoRA (r=8)` reduced trainable parameters to `0.23%` (DistilBERT) and `0.24%` (LayoutLMv3), cut LayoutLMv3 CPU training time by `25%`, merged with `<= 6e-6` output diff, and regularized calibration (`DistilBERT` ECE `0.1284 → 0.0242`).
+- Implemented `TrustDocPipeline` + `render_evidence_overlay` in `src/trustdoc/pipeline.py`, `trustdoc` CLI entrypoint in `src/trustdoc/cli.py`, demo wrapper `scripts/28_demo_trustdoc.py`, and integration tests in `tests/integration/test_end_to_end_pipeline.py`.
+- Persisted fitted RapidOCR reliability estimator to `artifacts/models/trustdoc_reliability_rapidocr.joblib`.

@@ -2,16 +2,15 @@
 
 **Last Updated:** 2027-01-01  
 **Active Branch:** `main`  
-**Overall Stage:** Milestone M8–M10 / Phase 8–9 Complete (TrustDoc Verification, Calibration, 3-Way Selective Answering & Robustness Core Done; Phase 10–14 Efficiency, Integration/Demo, Final Test Eval & Manuscript Next)
+**Overall Stage:** Milestone M11–M12 / Phase 10–11 Complete (LoRA Optimization, End-to-End `TrustDocPipeline`, CLI Demo & Integration Tests Done; Phase 12–14 Final Held-Out Test Eval & Manuscript Next)
 
 ## Verification Health
 
 | Check | Command | Status | Scope |
 |---|---|---|---|
-| Unit Tests | `uv run pytest -v` | Passing (171/171) | `tests/unit/` (23 files) |
-| Integration Tests | — | Not started | `tests/integration/` empty |
+| Unit & Integration Tests | `uv run pytest -v` | Passing (`174/174`) | `tests/unit/` + `tests/integration/` |
 | Linter | `uv run ruff check .` | Passing | Full repo |
-| Type Checker | `uv run mypy src` | Passing (0 errors) | 56 source files |
+| Type Checker | `uv run mypy src` | Passing (0 errors) | 59 source files |
 
 ## Dataset & Split Status
 
@@ -36,8 +35,9 @@
 9. Controlled NLP & layout modality pipeline (`src/trustdoc/datasets/funsd_entities.py`, `src/trustdoc/models/transformers/`): Spatial-Only MLP (`0.5096` F1), Text-Only DistilBERT (`0.6617` F1), LayoutLMv3 blank-image (`0.7800` F1), LayoutLMv3 multimodal oracle (`0.7704` F1), and LayoutLMv3 + RapidOCR (`0.7312` F1, `AURC 0.0994`).
 10. Evidence retrieval (`src/trustdoc/retrieval/`: BM25, TF-IDF char n-gram, Dense MiniLM, spatial neighbor expansion) and Document QA (`src/trustdoc/qa/`: 651-query FUNSD answerable+unanswerable benchmark, `RoBERTa-SQuAD2` and `LayoutLM-DocQA` baselines; `0.6065` full-page ANLS vs `63.60%` unsupported rate).
 11. Trustworthy AI Core (`src/trustdoc/verification/`, `src/trustdoc/core/`): question/answer spatial grounding, `nli-deberta-v3-small` consistency verifier, OOF Temperature Scaling, `MultiSignalReliabilityEstimator` (`0.0281–0.0339` ECE, `0.9517–0.9929` AUROC, `0.00%–3.51%` unsupported @ 50% coverage), 3-way `ANSWER/REVIEW/ABSTAIN` policy, and synthetic scan degradation benchmark.
+12. Resource-Efficient `LoRA` & End-to-End System (`src/trustdoc/models/transformers/lora.py`, `src/trustdoc/pipeline.py`, `src/trustdoc/cli.py`): `0.23%–0.24%` trainable params with exact weight merging, `TrustDocPipeline` + `trustdoc` CLI + overlay rendering, and integration tests (`tests/integration/`).
 
 ## Active Blockers & Gaps
 
-- **Held-Out Test Evaluation Pending**: The 50 official FUNSD test documents remain strictly untouched until Phase 10–12 (resource efficiency + final locked benchmark evaluation).
-- **Remaining Deliverables**: Resource-efficiency `LoRA` / lightweight optimization (`Phase 10`), integrated end-to-end pipeline + CLI/API demo + integration tests (`Phase 11`), final 50-doc held-out evaluation + error analysis (`Phase 12`), and M.Tech manuscript & thesis (`Phase 13–14`).
+- **Held-Out Test Evaluation Pending**: The 50 official FUNSD test documents remain strictly untouched until Phase 12 (final locked benchmark evaluation + error analysis).
+- **Publication Deliverables**: Complete `research/paper/manuscript.md` and `research/thesis/thesis.md` (Phase 13–14).
