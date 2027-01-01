@@ -20,6 +20,7 @@ from trustdoc.ocr import (
 from trustdoc.preprocessing import (
     apply_synthetic_degradation,
     compute_image_quality,
+    extract_pdf_pages,
     load_grayscale_image,
 )
 from trustdoc.schemas import (
@@ -177,3 +178,28 @@ def test_heal_ocr_text_and_reconstruct_fragments():
     assert len(reconstructed.lines) == 1
     assert reconstructed.lines[0].text == "917-663-5593"
     assert reconstructed.lines[0].box.x1 == 20 and reconstructed.lines[0].box.x2 == 150
+
+
+def test_extract_pdf_pages_digital_vs_scanned(tmp_path):
+    import matplotlib.pyplot as plt
+
+    digital_pdf = tmp_path / "digital.pdf"
+    fig = plt.figure(figsize=(4, 2))
+    fig.text(0.1, 0.7, "Contract Reference: ABC-900")
+    fig.text(0.1, 0.4, "Approved Date: 01/01/2027")
+    fig.savefig(digital_pdf, format="pdf")
+    plt.close(fig)
+
+    pages = extract_pdf_pages(digital_pdf, tmp_path / "out_digital", doc_id="dig")
+    assert len(pages) == 1
+    page_path, native_ocr = pages[0]
+    assert page_path.is_file()
+    assert native_ocr is not None
+    assert native_ocr.quality.mean_ocr_confidence == pytest.approx(1.0)
+    assert any("Contract Reference" in line.text for line in native_ocr.lines)
+
+    scanned_pdf = tmp_path / "scanned.pdf"
+    Image.new("RGB", (300, 200), (255, 255, 255)).save(scanned_pdf, format="PDF")
+    scanned_pages = extract_pdf_pages(scanned_pdf, tmp_path / "out_scanned", doc_id="scan")
+    assert len(scanned_pages) == 1
+    assert scanned_pages[0][1] is None

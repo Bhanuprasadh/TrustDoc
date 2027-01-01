@@ -199,6 +199,25 @@ def test_api_upload_pdf_image_qa_and_experiments(tmp_path: Path):
     assert exp_resp.status_code == 200
     assert "selective_test_rapidocr" in exp_resp.json()
 
+    # Upload a native digital text PDF and confirm instant embedded-text extraction (no OCR call)
+    import matplotlib.pyplot as plt
+
+    dig_buf = BytesIO()
+    fig = plt.figure(figsize=(4, 2))
+    fig.text(0.1, 0.7, "Vendor Invoice: INV-8842")
+    fig.text(0.1, 0.4, "Due Date: 2027-02-15")
+    fig.savefig(dig_buf, format="pdf")
+    plt.close(fig)
+
+    dig_resp = client.post(
+        "/api/documents/upload",
+        files={"file": ("digital_invoice.pdf", dig_buf.getvalue(), "application/pdf")},
+    )
+    assert dig_resp.status_code == 202
+    dig_ocr = client.get(f"/api/documents/{dig_resp.json()['id']}/pages/1").json()
+    assert dig_ocr["quality"]["mean_ocr_confidence"] == 1.0
+    assert any("INV-8842" in line["text"] for line in dig_ocr["lines"])
+
     # Delete uploaded doc cleanly
     del_resp = client.delete(f"/api/documents/{png_doc_id}")
     assert del_resp.status_code == 204

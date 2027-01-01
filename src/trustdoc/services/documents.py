@@ -15,7 +15,7 @@ from trustdoc.db.models import (
     QAHistoryRecord,
     utc_now,
 )
-from trustdoc.preprocessing import render_pdf_to_images
+from trustdoc.preprocessing import extract_pdf_pages
 from trustdoc.schemas.api import (
     DocumentDetailResponse,
     DocumentPageOCRResponse,
@@ -188,21 +188,25 @@ class DocumentService:
 
         try:
             if source_type == "upload_pdf":
-                page_paths = render_pdf_to_images(file_path, pages_dir)
+                page_entries = extract_pdf_pages(file_path, pages_dir, doc_id=doc_id)
             else:
                 try:
                     with Image.open(file_path) as img:
                         rgb_img = img.convert("RGB")
                         page_1 = pages_dir / "page_1.png"
                         rgb_img.save(page_1, format="PNG")
-                        page_paths = [page_1]
+                        page_entries = [(page_1, None)]
                 except UnidentifiedImageError as exc:
                     raise ValueError(f"Unreadable or corrupt image file: {exc}") from exc
 
             page_rows: list[DocumentPageRecord] = []
-            for idx, page_path in enumerate(page_paths, start=1):
-                ocr_doc = self.inference_service.extract_page_ocr(
-                    page_path, document_id=f"{doc_id}_p{idx}"
+            for idx, (page_path, preextracted_ocr) in enumerate(page_entries, start=1):
+                ocr_doc = (
+                    preextracted_ocr
+                    if preextracted_ocr is not None
+                    else self.inference_service.extract_page_ocr(
+                        page_path, document_id=f"{doc_id}_p{idx}"
+                    )
                 )
                 ocr_json = ocr_dir / f"page_{idx}.json"
                 ocr_json.write_text(ocr_doc.model_dump_json(indent=2), encoding="utf-8")

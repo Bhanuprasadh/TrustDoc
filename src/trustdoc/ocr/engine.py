@@ -96,10 +96,12 @@ class RapidOCRExtractor:
         self,
         low_conf_threshold: float = 0.7,
         y_tolerance: float = 10.0,
+        max_side_len: int = 1600,
         ocr_callable: Callable[[Any], tuple[list[Any] | None, Any]] | None = None,
     ):
         self.low_conf_threshold = low_conf_threshold
         self.y_tolerance = y_tolerance
+        self.max_side_len = max_side_len
         self._engine = ocr_callable
 
     @property
@@ -134,15 +136,41 @@ class RapidOCRExtractor:
 
         img_quality = compute_image_quality(quality_source)
 
+        # Downscale oversized high-DPI images before ONNX OCR and rescale boxes back
+        scale_factor = 1.0
+        ocr_input: str | np.ndarray = img_input
+        if max(width, height) > self.max_side_len and self.max_side_len > 0:
+            scale_factor = self.max_side_len / float(max(width, height))
+            resized_w = max(1, round(width * scale_factor))
+            resized_h = max(1, round(height * scale_factor))
+            if isinstance(source, (str, Path)):
+                with Image.open(source) as src_img:
+                    ocr_input = np.asarray(
+                        src_img.convert("RGB").resize((resized_w, resized_h), Image.Resampling.BILINEAR)
+                    )
+            elif isinstance(source, Image.Image):
+                ocr_input = np.asarray(
+                    source.convert("RGB").resize((resized_w, resized_h), Image.Resampling.BILINEAR)
+                )
+            else:
+                ocr_input = np.asarray(
+                    Image.fromarray(np.asarray(img_input)).resize(
+                        (resized_w, resized_h), Image.Resampling.BILINEAR
+                    )
+                )
+
         start = perf_counter()
-        raw_results, _ = self.engine(img_input)
+        raw_results, _ = self.engine(ocr_input)
         runtime = perf_counter() - start
 
+        inv_scale = 1.0 / scale_factor
         parsed: list[OCRLine] = []
         for item in raw_results or []:
             quad, text, conf = item[0], str(item[1]).strip(), float(item[2])
             if not text:
                 continue
+            if scale_factor != 1.0:
+                quad = [[float(pt[0]) * inv_scale, float(pt[1]) * inv_scale] for pt in quad]
             bbox = quad_to_bbox(quad, width, height)
             if bbox is None:
                 continue

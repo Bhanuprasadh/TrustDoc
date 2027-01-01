@@ -115,7 +115,7 @@ export function App() {
     if (!hasPending) return
     const timer = window.setInterval(() => {
       void loadDocuments()
-    }, 1500)
+    }, 500)
     return () => window.clearInterval(timer)
   }, [documents, loadDocuments])
 

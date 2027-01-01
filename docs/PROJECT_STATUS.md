@@ -8,7 +8,7 @@
 
 | Check | Command | Status | Scope |
 |---|---|---|---|
-| Unit & Integration Tests | `uv run pytest -v` | Passing (`178/178`) | `tests/unit/` + `tests/integration/` |
+| Unit & Integration Tests | `uv run pytest -v` | Passing (`179/179`) | `tests/unit/` + `tests/integration/` |
 | Linter | `uv run ruff check .` | Passing | Full repo |
 | Type Checker | `uv run mypy src` | Passing (0 errors) | 72 source files |
 | Frontend Build & Lint | `npm --prefix frontend run build && lint` | Passing (0 errors) | React + TS + Vite |
