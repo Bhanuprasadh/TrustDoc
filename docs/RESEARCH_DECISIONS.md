@@ -47,3 +47,9 @@
 - **Context**: `FUNSD` provides 555 raw `question -> answer` links across the 30 validation documents (`423` clean distinct QA items after filtering 1-char noise), while standard DocVQA lacks unanswerable queries and requires separate gated download.
 - **Decision**: Construct a deterministic FUNSD Document QA benchmark (`423` answerable + `228` cross-document unanswerable queries where the target document contains neither the question key nor its terms) and evaluate both text-only (`RoBERTa-SQuAD2`) and layout-aware (`impira/layoutlm-document-qa`) baselines over retrieved and full-page oracle/RapidOCR context.
 - **Rationale**: Exposes both the spatial-retrieval challenge on forms and the severe hallucination gap (`63.60%` unsupported rate on `LayoutLM-DocQA` full-page) needed to rigorously test Phase 8–9 evidence verification and calibrated selective answering.
+
+## RD-0009: 5-Fold Document-Grouped Out-of-Fold Calibration & 5-Group Reliability Fusion
+- **Status**: Accepted (`2027-01-01`)
+- **Context**: `FUNSD` validation has 30 documents (`651` QA queries). Fitting reliability estimators or Temperature Scaling on the same documents evaluated would leak document-level layout/vocabulary patterns.
+- **Decision**: Evaluate all reliability estimators and Temperature Scalers via **5-fold `GroupKFold` grouped by `document_id`**, fusing 5 interpretable signal groups (`base_uncertainty`, `evidence_relevance`, `spatial_grounding`, `nli_consistency`, `document_quality`) in a regularized logistic estimator driving a 3-way `ANSWER / REVIEW / ABSTAIN` policy (`tau_low=0.35`, `tau_high=0.65`).
+- **Rationale**: Zero document leakage, interpretable coefficients, `0.9517–0.9929` unanswerable detection AUROC, `0.0281–0.0339` ECE, and `0.00%–3.51%` unsupported answer rates at 50% coverage.

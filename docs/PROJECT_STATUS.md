@@ -2,16 +2,16 @@
 
 **Last Updated:** 2027-01-01  
 **Active Branch:** `main`  
-**Overall Stage:** Milestone M6–M7 / Phase 6–7 Complete (Evidence Retrieval & Document QA Baselines Done; Phase 8–9 Trustworthiness Core Next)
+**Overall Stage:** Milestone M8–M10 / Phase 8–9 Complete (TrustDoc Verification, Calibration, 3-Way Selective Answering & Robustness Core Done; Phase 10–14 Efficiency, Integration/Demo, Final Test Eval & Manuscript Next)
 
 ## Verification Health
 
 | Check | Command | Status | Scope |
 |---|---|---|---|
-| Unit Tests | `uv run pytest -v` | Passing (168/168) | `tests/unit/` (22 files) |
+| Unit Tests | `uv run pytest -v` | Passing (171/171) | `tests/unit/` (23 files) |
 | Integration Tests | — | Not started | `tests/integration/` empty |
 | Linter | `uv run ruff check .` | Passing | Full repo |
-| Type Checker | `uv run mypy src` | Passing (0 errors) | 50 source files |
+| Type Checker | `uv run mypy src` | Passing (0 errors) | 56 source files |
 
 ## Dataset & Split Status
 
@@ -35,8 +35,9 @@
 8. Document image quality & synthetic degradation (`src/trustdoc/preprocessing/`), self-contained `RapidOCRExtractor` (`src/trustdoc/ocr/`), cached FUNSD train/val OCR (`data/processed/funsd_ocr/`), and OCR-vs-FUNSD ground-truth evaluation (`FUNSD-OCR-001`).
 9. Controlled NLP & layout modality pipeline (`src/trustdoc/datasets/funsd_entities.py`, `src/trustdoc/models/transformers/`): Spatial-Only MLP (`0.5096` F1), Text-Only DistilBERT (`0.6617` F1), LayoutLMv3 blank-image (`0.7800` F1), LayoutLMv3 multimodal oracle (`0.7704` F1), and LayoutLMv3 + RapidOCR (`0.7312` F1, `AURC 0.0994`).
 10. Evidence retrieval (`src/trustdoc/retrieval/`: BM25, TF-IDF char n-gram, Dense MiniLM, spatial neighbor expansion) and Document QA (`src/trustdoc/qa/`: 651-query FUNSD answerable+unanswerable benchmark, `RoBERTa-SQuAD2` and `LayoutLM-DocQA` baselines; `0.6065` full-page ANLS vs `63.60%` unsupported rate).
+11. Trustworthy AI Core (`src/trustdoc/verification/`, `src/trustdoc/core/`): question/answer spatial grounding, `nli-deberta-v3-small` consistency verifier, OOF Temperature Scaling, `MultiSignalReliabilityEstimator` (`0.0281–0.0339` ECE, `0.9517–0.9929` AUROC, `0.00%–3.51%` unsupported @ 50% coverage), 3-way `ANSWER/REVIEW/ABSTAIN` policy, and synthetic scan degradation benchmark.
 
 ## Active Blockers & Gaps
 
-- **Shared Validation/Calibration Split**: Current validation runs evaluate calibration on the same 30-document validation set used for early stopping (separate calibration fold / cross-validation needed for Phase 8–9 learned calibrators).
-- **Remaining TrustDoc Core**: Evidence alignment & NLI/consistency verification, predictive uncertainty estimation, calibrated multi-signal reliability estimation (`ANSWER / REVIEW / ABSTAIN`), synthetic degradation robustness, `LoRA` efficiency profiling, and manuscript writing.
+- **Held-Out Test Evaluation Pending**: The 50 official FUNSD test documents remain strictly untouched until Phase 10–12 (resource efficiency + final locked benchmark evaluation).
+- **Remaining Deliverables**: Resource-efficiency `LoRA` / lightweight optimization (`Phase 10`), integrated end-to-end pipeline + CLI/API demo + integration tests (`Phase 11`), final 50-doc held-out evaluation + error analysis (`Phase 12`), and M.Tech manuscript & thesis (`Phase 13–14`).

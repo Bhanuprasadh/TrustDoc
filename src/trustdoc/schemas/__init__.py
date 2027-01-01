@@ -16,6 +16,10 @@ from trustdoc.schemas.qa import (
     QAPrediction,
     RetrievedRegion,
 )
+from trustdoc.schemas.trustworthiness import (
+    TrustDecisionRecord,
+    VerificationSignals,
+)
 
 __all__ = [
     "BoundingBox",
@@ -30,4 +34,6 @@ __all__ = [
     "ReliabilityMetrics",
     "RetrievedRegion",
     "SeedAggregate",
+    "TrustDecisionRecord",
+    "VerificationSignals",
 ]

@@ -107,3 +107,41 @@ Configuration: [funsd_retrieval_and_qa.yaml](file:///Users/bhanuprasadh/Desktop/
 
 1. **Spatial Neighborhood Retrieval is Essential on Forms**: Pure text retrievers match the question field (`"DATE:"`) instead of the separate answer field (`"8/14/98"`), yielding `0.1229–0.2080` `Recall@5` on oracle regions; adding spatial neighbor expansion nearly doubles/triples `Recall@5` to `0.3853` (`dense_spatial`).
 2. **Accuracy-vs-Abstention Paradox (`H2` Motivation)**: Giving `LayoutLM-DocQA` full-page 2D layout raises answerable `ANLS` to `0.6065` (`EM = 0.5768`), **but explodes the unanswerable hallucination rate to `63.60%` (`53.95%` even at confidence `>= 0.5`)**—directly reproducing the `VRD-UQA` / `AbstentionBench` failure mode on FUNSD and proving the urgent need for Phase 8–9 evidence verification and calibrated selective answering.
+
+## Phase 8–9 — Evidence Verification, Calibration, Selective Policy & Robustness (`TRUSTDOC-VERIFICATION-SELECTIVE-001`)
+
+Configuration: [trustdoc_verification_and_selective.yaml](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/configs/experiments/trustdoc_verification_and_selective.yaml) (5-fold document-level `GroupKFold` across `651` validation QA queries over `30` FUNSD docs; zero leakage).
+
+### Track 1 — `LayoutLM-DocQA` Full-Page Oracle (Out-of-Fold Selective QA)
+
+| Method | Rel. ECE | Brier | NLL | AURC | Answerable AUROC | Risk @ 30% | Unsupp @ 30% | ANLS @ 30% | Risk @ 50% | Unsupp @ 50% |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `1_base_confidence` | 0.3188 | 0.3125 | 1.4723 | 0.3291 | 0.8957 | 0.2659 | 0.0789 | 0.7643 | 0.3460 | 0.1360 |
+| `2_temperature_scaling` | 0.1446 | 0.2053 | 0.5890 | 0.3377 | 0.8941 | 0.2095 | 0.0307 | 0.7915 | 0.3482 | 0.1360 |
+| `3_confidence_calibrator_only` | 0.0397 | 0.1746 | 0.5081 | 0.3970 | 0.8794 | 0.3333 | 0.0702 | 0.7007 | 0.3394 | 0.1184 |
+| `4_verification_signals_only` | **0.0262** | 0.1206 | 0.3687 | 0.3429 | **0.9948** | 0.1970 | **0.0000** | 0.7830 | **0.2607** | **0.0000** |
+| **`5_trustdoc_multi_signal`** | 0.0339 | **0.1202** | **0.3646** | **0.3186** | 0.9929 | **0.1717** | **0.0000** | **0.8110** | 0.2943 | **0.0000** |
+
+### Track 2 — `LayoutLM-DocQA` Full-Page RapidOCR (Out-of-Fold Selective QA)
+
+| Method | Rel. ECE | Brier | NLL | AURC | Answerable AUROC | Risk @ 30% | Unsupp @ 30% | ANLS @ 30% | Risk @ 50% | Unsupp @ 50% |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `1_base_confidence` | 0.3673 | 0.3500 | 1.6693 | **0.3953** | 0.8643 | 0.3333 | 0.0833 | 0.6328 | 0.4000 | 0.1754 |
+| `2_temperature_scaling` | 0.1628 | 0.2193 | 0.6231 | 0.4050 | 0.8621 | 0.3069 | 0.0526 | **0.6481** | 0.4212 | 0.2018 |
+| `3_confidence_calibrator_only` | 0.0581 | 0.1747 | 0.5095 | 0.4596 | 0.8461 | 0.4069 | 0.0877 | 0.5786 | 0.3982 | 0.1754 |
+| `4_verification_signals_only` | 0.0287 | 0.1628 | 0.4714 | 0.4389 | **0.9589** | 0.3731 | **0.0000** | 0.5505 | 0.4006 | **0.0263** |
+| **`5_trustdoc_multi_signal`** | **0.0281** | **0.1521** | **0.4498** | 0.4064 | 0.9517 | **0.3030** | 0.0044 | 0.6165 | **0.3879** | 0.0351 |
+
+### Three-Way Policy (`ANSWER / REVIEW / ABSTAIN`, `tau_low=0.35, tau_high=0.65`)
+
+- **Oracle QA**: `ANSWER` (`38.9%`, `78.26%` valid precision, `0.00%` unanswerable); `REVIEW` (`17.1%`, `47.75%` valid precision, `0.00%` unanswerable); `ABSTAIN` (`44.1%`, `79.44%` truly unanswerable).
+- **RapidOCR QA**: `ANSWER` (`25.8%`, `71.43%` valid precision, `0.00%` unanswerable); `REVIEW` (`25.2%`, `50.00%` valid precision, `5.49%` unanswerable); `ABSTAIN` (`49.0%`, `68.65%` truly unanswerable).
+
+### Entity OOF Temperature Scaling & Synthetic Scan Degradation (`10` Docs)
+
+- **Entity Temperature Scaling (`LayoutLMv3` blank-img, `N=1,517`)**: Mean `T = 1.3694` reduced `ECE` by **57%** (`0.0679` → `0.0289`), `NLL` (`0.4538` → `0.4248`), and high-confidence errors (`71` → `47`) at constant `84.38%` accuracy.
+- **Synthetic Scan Degradation (`RapidOCR + LayoutLMv3`)**:
+  - `clean`: Sharpness `5773.6`, OCR conf `0.9540`, Acc `0.8422`, Macro F1 `0.7601`, ECE `0.0505`, AURC `0.0694`.
+  - `gaussian_noise_1.5`: OCR conf `0.9449`, Acc `0.8113`, Macro F1 `0.7341`, ECE `0.0652`, AURC `0.0849`.
+  - `downscale_2.0`: Sharpness `107.3`, OCR conf `0.6730`, Acc `0.5077`, Macro F1 `0.4406`, ECE `0.2123`, AURC `0.3609`.
+  - `blur_2.0`: Sharpness `11.0`, OCR conf `0.4191`, Acc `0.5300`, Macro F1 `0.3449`, ECE `0.1458`, AURC `0.3318`.

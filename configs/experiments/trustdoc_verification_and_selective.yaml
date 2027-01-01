@@ -1,0 +1,35 @@
+experiment_id: TRUSTDOC-VERIFICATION-SELECTIVE-001
+
+dataset:
+  name: FUNSD
+  raw_path: data/raw/funsd/dataset
+  ocr_cache_path: data/processed/funsd_ocr
+  split_config: configs/datasets/funsd_splits.json
+  qa_examples_path: artifacts/experiments/FUNSD-RETRIEVAL-QA-001/funsd_val_qa_examples.json
+  qa_predictions_path: artifacts/experiments/FUNSD-RETRIEVAL-QA-001/qa_predictions.json
+
+verifier:
+  nli_model_name: cross-encoder/nli-deberta-v3-small
+  max_length: 256
+  batch_size: 16
+
+calibration:
+  n_splits: 5
+  logistic_c: 1.0
+  anls_correct_threshold: 0.5
+  target_coverages: [0.3, 0.5, 0.7, 0.8]
+  policy_tau_low: 0.35
+  policy_tau_high: 0.65
+
+degradation_benchmark:
+  modes:
+    - {mode: blur, severity: 2.0}
+    - {mode: gaussian_noise, severity: 1.5}
+    - {mode: downscale, severity: 2.0}
+  max_docs: 10
+  seed: 42
+  layoutlmv3_checkpoint: artifacts/experiments/FUNSD-LAYOUTLMV3-ORACLE-001/best_model.pt
+  layoutlmv3_model_name: microsoft/layoutlmv3-base
+
+output:
+  directory: artifacts/experiments/TRUSTDOC-VERIFICATION-SELECTIVE-001

@@ -93,3 +93,15 @@
 - Built a deterministic 651-query FUNSD validation QA benchmark (`423` answerable `question -> answer` pairs + `228` cross-document unanswerable queries) and implemented `ExtractiveQABaseline` (`deepset/roberta-base-squad2`) and `LayoutLMDocQABaseline` (`impira/layoutlm-document-qa`) in `src/trustdoc/qa/`.
 - Demonstrated that spatial neighbor expansion raises oracle `Recall@5` from `0.2080` to `0.3853` (`0.3759` on RapidOCR), and exposed the core accuracy-vs-hallucination paradox (`LayoutLM-DocQA` full-page reaches `0.6065` ANLS but exhibits a `63.60%` unsupported answer rate on unanswerable queries).
 - Expanded unit tests to 168 passing tests (`tests/unit/test_retrieval_and_qa.py`).
+
+## Phase 8–9 — Evidence Verification, Calibration, Selective Answering & Robustness
+
+- Added verification and reliability schemas (`VerificationSignals`, `TrustDecisionRecord`) in `src/trustdoc/schemas/trustworthiness.py`.
+- Implemented question/answer spatial-lexical grounding and `NLIVerifier` (`cross-encoder/nli-deberta-v3-small`) in `src/trustdoc/verification/`.
+- Implemented `TemperatureScaler`, predictive uncertainty metrics, `MultiSignalReliabilityEstimator` with 5-fold document `GroupKFold`, and 3-way `ANSWER / REVIEW / ABSTAIN` policy in `src/trustdoc/core/`.
+- Executed `TRUSTDOC-VERIFICATION-SELECTIVE-001` (`scripts/26_run_trustdoc_verification_and_calibration.py`):
+  - Oracle selective QA: `ECE 0.3188 → 0.0339`, `AURC 0.3291 → 0.3186`, `AUROC 0.8957 → 0.9929`, `Unsupported @ 50% Cov 13.60% → 0.00%`.
+  - RapidOCR selective QA: `ECE 0.3673 → 0.0281`, `AUROC 0.8643 → 0.9517`, `Unsupported @ 50% Cov 17.54% → 3.51%`.
+  - Entity OOF Temperature Scaling: `ECE 0.0679 → 0.0289` (`-57%`), high-confidence errors `71 → 47`.
+  - Synthetic scan degradation benchmark (`blur`, `gaussian_noise`, `downscale`) showing sharpness/OCR confidence collapse tracking accuracy & calibration failure.
+- Expanded unit tests to 171 passing tests (`tests/unit/test_verification_and_core.py`).
