@@ -39,7 +39,17 @@ Recent 2025–2026 benchmarks underscore that unanswerability and faithfulness r
 
 ---
 
-## 3. Research Gap
+## 3. Problem Formulation
+
+1. **Research Problem**: How can deep learning document intelligence systems integrate text, 2D spatial layout, and visual cues with uncertainty estimation, confidence calibration, and evidence verification to remain accurate and detect ungrounded, unanswerable, or OCR-degraded predictions under local compute constraints?
+2. **Motivation**: Standard form parsers and DocVQA encoders emit high raw softmax probabilities (`>= 0.90–0.99`) even on misclassified entities, broken OCR tokens, and absent cross-document fields.
+3. **Existing Limitations**: Text-only models ignore spatial form keys; OCR-only pipelines fail silently (`0.94` OCR confidence vs `34.45%` exact match); post-hoc temperature scaling does not fix selective ranking (`AURC`); and frontier VLM attribution pipelines omit calibrated abstention or exceed Apple Silicon memory budgets.
+4. **Research Questions (`RQ1`–`RQ6`)**: How effectively do multimodal Transformers model text/layout/vision (`RQ1`), how do calibration & uncertainty stabilize entity classification (`RQ2`), how can NLI + spatial grounding quantify evidence sufficiency (`RQ3`), can selective answering lower risk at matched coverage (`RQ4`), how do models behave under OCR and scan noise (`RQ5`), and how do retrieval + QA integrate to catch unsupported claims (`RQ6`)?
+5. **Scope, Candidate Methodologies & Objectives**: Beginning with verified NumPy/PyTorch baselines and random forests, we progress to sliding-window `DistilBERT`, multimodal `LayoutLMv3`, spatial-hybrid retrieval (`BM25`/`TF-IDF`/`MiniLM`), extractive/layout DocQA (`RoBERTa-SQuAD2`, `LayoutLM-DocQA`), cross-encoder NLI (`nli-deberta-v3-small`), and mergeable `LoRA`, evaluated under `ECE`, `Brier`, `NLL`, `AURC`, `ANLS`, `EM`, `AUROC`, and Unsupported Answer Rate.
+
+---
+
+## 4. Research Gap
 
 Literature synthesis across `P001`–`P014` reveals a clear bifurcation:
 - **Calibration & selective QA works** [P006, P007] optimize probabilistic reliability on generic classification or plain-text SQuAD-style shifts, ignoring OCR noise, image blur/contrast degradation, 2D spatial key-value alignment, and element-level evidence verification.
@@ -49,7 +59,7 @@ TrustDoc fills this gap by formulating selective document QA as **calibrated mul
 
 ---
 
-## 4. Proposed Methodology
+## 5. Proposed Method and System Architecture
 
 We test four concrete research hypotheses:
 - **H1 (Multimodal Representation & OCR Sensitivity)**: Integrating text and 2D layout significantly improves entity classification and DocQA over handcrafted tabular features and text-only models on FUNSD, while exposing measurable calibration and risk degradation under real OCR versus oracle annotations.
@@ -57,12 +67,10 @@ We test four concrete research hypotheses:
 - **H3 (Multi-Signal Selective Answering Dominates Single-Signal Baselines)**: Fusing uncertainty, evidence relevance, spatial alignment, NLI support, and document quality yields lower `ECE`, `AURC`, and selective risk at matched coverage than raw confidence, Temperature Scaling, or confidence-only calibrators.
 - **H4 (Parameter-Efficient Adaptation on Edge Hardware)**: Pure-PyTorch mergeable LoRA (`r=8`) reduces trainable parameters by `>400x` with zero merged inference latency overhead and acts as an implicit regularizer against overconfidence.
 
-### 4.1 Zero-Leakage Document-Level Split Discipline
+### 5.1 Zero-Leakage Document-Level Split Discipline
 To avoid overfitting the `50`-document official FUNSD test split (`2,332` entities), we deterministically partitioned the `149` FUNSD training documents (`seed=42`) into `119` training (`5,894` entities) and `30` validation (`1,517` entities) documents. All neural weights, Z-score feature scalers, post-hoc temperature parameters $T$, and logistic reliability estimators $\theta$ were trained or fitted **strictly** on the train/validation partitions before executing a single locked test evaluation. On validation reliability experiments (`TRUSTDOC-VERIFICATION-SELECTIVE-001`), out-of-fold estimation used **5-fold `GroupKFold` grouped by `document_id`** so no document's layout or vocabulary ever crossed train/calibration fold boundaries.
 
----
-
-## 5. System Architecture
+### 5.2 Eight-Stage Inference Architecture
 
 The unified inference engine ([TrustDocPipeline](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/src/trustdoc/pipeline.py)) executes eight modular stages per document query:
 
@@ -146,7 +154,7 @@ For parameter-efficient adaptation [P008], each frozen projection $W_0 \in \math
 
 ---
 
-## 8. Results and Discussion
+## 8. Results
 
 ### 8.1 OCR Overconfidence & Entity Classification Across Modalities (Validation & Held-Out Test)
 
@@ -213,7 +221,7 @@ On validation (`N=1,517`), pure-PyTorch LoRA (`r=8, alpha=16`) reduces trainable
 
 ---
 
-## 9. Ablation Studies & Error Analysis
+## 9. Ablation Studies
 
 ### 9.1 Leave-One-Group-Out Signal Ablations (Validation 5-Fold `GroupKFold`, RapidOCR)
 - **Full `TrustDoc` (`14` signals)**: `Brier = 0.1521`, `NLL = 0.4498`, `AURC = 0.4064`, `AUROC = 0.9517`, `Unsupp@50% = 3.51%`.
@@ -221,15 +229,21 @@ On validation (`N=1,517`), pure-PyTorch LoRA (`r=8, alpha=16`) reduces trainable
 - **Drop `base_uncertainty` or `spatial_grounding`**: Causes the sharpest `AURC` drops (`0.4064 -> 0.4245` and `0.4214`), proving that QA logit confidence and 2D key-value geometry provide non-redundant signal.
 - **Drop `nli_consistency`**: Worsens both `ECE` (`0.0281 -> 0.0342`), `AURC` (`0.4064 -> 0.4156`), and `Unsupp@50%` (`3.51% -> 4.39%`).
 
-### 9.2 Synthetic Scan Degradation & Held-Out Failure Analysis
-Under synthetic corruptions (`10` validation docs), `downscale_2.0` (`sharpness 5773.6 -> 107.3`) drops `LayoutLMv3 + RapidOCR` Macro F1 (`0.7601 -> 0.4406`) and triples `ECE` (`0.0505 -> 0.2123`), demonstrating that image sharpness and OCR confidence track reliability collapse. On held-out test QA (`898` queries), qualitative inspection explains remaining errors cleanly:
+### 9.2 Synthetic Scan Degradation Stress Test
+Under synthetic corruptions (`10` validation docs), `downscale_2.0` (`sharpness 5773.6 -> 107.3`) drops `LayoutLMv3 + RapidOCR` Macro F1 (`0.7601 -> 0.4406`) and triples `ECE` (`0.0505 -> 0.2123`), demonstrating that image sharpness and OCR confidence track reliability collapse.
+
+---
+
+## 10. Discussion & Error Analysis
+
+The empirical progression across `RQ1`–`RQ6` demonstrates that predictive capacity alone is insufficient for trustworthy document understanding: while 2D layout raises entity Macro F1 (`0.6749 -> 0.7923`) and full-page DocQA raises ANLS (`0.5648`), unverified extractors fail overconfidently when fields are missing or OCR noise distorts punctuation (`question -> answer` errors double `81 -> 151`). Quantitative inspection on held-out test QA (`898` queries) clarifies why multi-signal verification succeeds and where remaining failures arise:
 1. **Hallucination Suppression**: TrustDoc caught `123` unanswerable predictions carrying `>=0.6` raw confidence (e.g., `82250337_0338_unans_24`, *"Steel tips?" -> "FULLS"* at `0.999996` raw conf downgraded to `0.2057` `ABSTAIN`).
 2. **Single Leak Mechanism**: The sole unanswerable leak into `ANSWER` (`83772145_unans_266`, *"Pages (Including cover page)?" -> "3"*, `0.7120`) occurred because the target document legitimately contained a generic page-count line absent from verbatim swap strings.
 3. **False Abstentions (`42` correct answerable items in `ABSTAIN`)**: Driven primarily by short/repeated form keys causing spatial anchor collisions (`"Date?"` `proximity = 0.0474`) and pipe-concatenated NLI formatting misfires on hyphenated telephone/fax strings (`82092117_q_4`, `nli_margin = -0.9687`).
 
 ---
 
-## 10. Limitations
+## 11. Limitations
 
 1. **Single-Dataset Structural Domain**: Empirical validation covers FUNSD scanned English forms (`199` pages); cross-domain generalization to dense tables, charts, or multi-page PDFs (DocVQA, MMDocRAG) requires further benchmarking.
 2. **Coverage Ceiling Under Unanswerability**: When `35%` of queries are truly unanswerable, maximum valid coverage is `65%`; demanding `>=70%` coverage necessarily forces inclusion of abstained unanswerable inputs (`Risk@70% = 0.5491–0.6102`).
@@ -238,7 +252,7 @@ Under synthetic corruptions (`10` validation docs), `downscale_2.0` (`sharpness 
 
 ---
 
-## 11. Conclusion
+## 12. Conclusion
 
 We presented **TrustDoc**, a reproducible, Apple-Silicon-ready document intelligence architecture demonstrating that calibrated multi-signal verification substantially outperforms raw softmax confidence, Temperature Scaling, and confidence-only calibrators on unreliable scanned forms. Across validation and a locked `50`-document FUNSD test benchmark (`898` QA queries), TrustDoc reduces reliability calibration error by `>91%`, achieves `0.905–0.986` unanswerable detection AUROC, isolates `74.18%–79.33%` valid answer precision in the automated `ANSWER` tier with `0.00%–0.55%` unanswerable leaks, and demonstrates that compact LoRA-adapted and NLI-verified pipelines enable auditable document AI without cloud-scale MLLMs. Future work will extend TrustDoc with table-aware premise linearization, fine-tuned form-domain NLI verifiers, and multi-page DocVQA/VRD-UQA generalization.
 

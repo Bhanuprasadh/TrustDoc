@@ -1,21 +1,30 @@
-import * as React from 'react'
 import {
-  Activity,
+  AlertCircle,
   BarChart3,
-  Cpu,
-  FileSearch,
-  Layers,
+  CheckCircle2,
+  FileImage,
+  FileText,
+  FolderOpen,
+  Loader2,
+  MessageSquarePlus,
+  Paperclip,
+  PanelRightClose,
+  PanelRightOpen,
+  Send,
+  Settings,
   ShieldCheck,
+  Trash2,
 } from 'lucide-react'
+import * as React from 'react'
 
 import { trustdocApi } from '@/api/client'
+import { ChatMessageCard } from '@/components/ChatMessageCard'
 import { DocumentCanvas } from '@/components/DocumentCanvas'
-import { DocumentSidebar } from '@/components/DocumentSidebar'
 import { EvaluationDashboard } from '@/components/EvaluationDashboard'
-import { TrustInspector } from '@/components/TrustInspector'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { cn } from '@/lib/utils'
+import { cn, formatPercent } from '@/lib/utils'
 import type {
   DocumentDetailResponse,
   DocumentPageOCRResponse,
@@ -25,10 +34,25 @@ import type {
   QAResponse,
 } from '@/types/api'
 
-type WorkspaceView = 'workbench' | 'benchmarks' | 'architecture'
+type NavSection = 'chat' | 'workspace' | 'research' | 'settings'
+
+const CURATED_PROMPTS: Record<string, string[]> = {
+  'sample-83823750': [
+    'What is the Sender Voice Number?',
+    'Who is this document To?',
+    'What is the Steel tips?',
+  ],
+  'sample-82250337_0338': [
+    'What is the Brand?',
+    'What is the Steel tips?',
+    'What is the Pressure Drop?',
+  ],
+  'sample-87137840': ['What is the DATE?', 'What is the Paper?'],
+  'sample-82253058_3059': ['What is the DATE?', 'What is the Name of Account?'],
+}
 
 export function App() {
-  const [view, setView] = React.useState<WorkspaceView>('workbench')
+  const [section, setSection] = React.useState<NavSection>('chat')
   const [health, setHealth] = React.useState<HealthResponse | null>(null)
   const [documents, setDocuments] = React.useState<DocumentSummary[]>([])
   const [selectedDocId, setSelectedDocId] = React.useState<string | null>(null)
@@ -36,60 +60,65 @@ export function App() {
   const [pageNumber, setPageNumber] = React.useState(1)
   const [pageOcr, setPageOcr] = React.useState<DocumentPageOCRResponse | null>(null)
   const [loadingPage, setLoadingPage] = React.useState(false)
+  const [showDrawer, setShowDrawer] = React.useState(false)
+  const [activeQa, setActiveQa] = React.useState<QAResponse | null>(null)
+
+  const [questionInput, setQuestionInput] = React.useState('')
   const [uploading, setUploading] = React.useState(false)
   const [uploadError, setUploadError] = React.useState<string | null>(null)
   const [asking, setAsking] = React.useState(false)
   const [qaError, setQaError] = React.useState<string | null>(null)
-  const [activeQa, setActiveQa] = React.useState<QAResponse | null>(null)
+
   const [tauLow, setTauLow] = React.useState(0.35)
   const [tauHigh, setTauHigh] = React.useState(0.65)
+  const [defaultOcrBoxes, setDefaultOcrBoxes] = React.useState(true)
+
   const [overview, setOverview] = React.useState<ExperimentOverviewResponse | null>(null)
   const [loadingOverview, setLoadingOverview] = React.useState(false)
 
-  const refreshDocuments = React.useCallback(async () => {
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null)
+
+  const loadDocuments = React.useCallback(async () => {
     const docs = await trustdocApi.listDocuments()
     setDocuments(docs)
     setSelectedDocId((prev) => prev ?? docs[0]?.id ?? null)
   }, [])
 
   React.useEffect(() => {
-    void trustdocApi
-      .getHealth()
-      .then((h) => {
+    let active = true
+    void Promise.all([
+      trustdocApi.getHealth().catch(() => null),
+      trustdocApi.listDocuments().catch(() => []),
+    ]).then(([h, docs]) => {
+      if (!active) return
+      if (h) {
         setHealth(h)
         setTauLow(h.tau_low)
         setTauHigh(h.tau_high)
-      })
-      .catch(() => null)
-    void refreshDocuments()
-  }, [refreshDocuments])
+      }
+      setDocuments(docs)
+      setSelectedDocId((prev) => prev ?? docs[0]?.id ?? null)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
 
-  // Poll processing documents every 1.5s until ready/failed
   React.useEffect(() => {
     const hasPending = documents.some((d) => d.status === 'pending' || d.status === 'processing')
     if (!hasPending) return
     const timer = window.setInterval(() => {
-      void refreshDocuments()
+      void loadDocuments()
     }, 1500)
     return () => window.clearInterval(timer)
-  }, [documents, refreshDocuments])
+  }, [documents, loadDocuments])
 
-  // Load selected document detail + page 1 OCR
+  const selectedDoc = documents.find((d) => d.id === selectedDocId) ?? null
+  const isDocReady = selectedDoc?.status === 'ready'
+
   React.useEffect(() => {
-    if (!selectedDocId) {
-      setDocDetail(null)
-      setPageOcr(null)
-      return
-    }
-    const current = documents.find((d) => d.id === selectedDocId)
-    if (!current || current.status !== 'ready') {
-      setPageOcr(null)
-      return
-    }
-
+    if (!selectedDocId || !isDocReady) return
     let cancelled = false
-    setLoadingPage(true)
-    setQaError(null)
     void Promise.all([
       trustdocApi.getDocumentDetail(selectedDocId),
       trustdocApi.getPageOCR(selectedDocId, pageNumber),
@@ -99,34 +128,39 @@ export function App() {
         setDocDetail(detail)
         setPageOcr(ocr)
         setActiveQa((prev) =>
-          prev && prev.document_id === selectedDocId ? prev : detail.qa_history[0] ?? null,
+          prev && prev.document_id === selectedDocId
+            ? prev
+            : detail.qa_history[0] ?? null,
         )
       })
-      .catch(() => null)
       .finally(() => {
         if (!cancelled) setLoadingPage(false)
       })
-
     return () => {
       cancelled = true
     }
-  }, [selectedDocId, pageNumber, documents])
+  }, [selectedDocId, isDocReady, pageNumber])
 
-  // Lazy-load evaluation overview when switching to Benchmarks tab
-  React.useEffect(() => {
-    if (view !== 'benchmarks' || overview !== null) return
-    setLoadingOverview(true)
-    void trustdocApi
-      .getExperimentsOverview()
-      .then(setOverview)
-      .finally(() => setLoadingOverview(false))
-  }, [view, overview])
+  const handleSwitchSection = (next: NavSection) => {
+    setSection(next)
+    if (next === 'research' && overview === null && !loadingOverview) {
+      setLoadingOverview(true)
+      void trustdocApi
+        .getExperimentsOverview()
+        .then(setOverview)
+        .finally(() => setLoadingOverview(false))
+    }
+  }
 
   const handleSelectDoc = (docId: string) => {
     setSelectedDocId(docId)
     setPageNumber(1)
+    setDocDetail(null)
+    setPageOcr(null)
     setActiveQa(null)
     setQaError(null)
+    const target = documents.find((d) => d.id === docId)
+    setLoadingPage(target?.status === 'ready')
   }
 
   const handleUpload = async (file: File) => {
@@ -134,10 +168,9 @@ export function App() {
     setUploadError(null)
     try {
       const created = await trustdocApi.uploadDocument(file)
-      await refreshDocuments()
-      setSelectedDocId(created.id)
-      setPageNumber(1)
-      setActiveQa(null)
+      await loadDocuments()
+      handleSelectDoc(created.id)
+      setSection('chat')
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Upload failed')
     } finally {
@@ -150,175 +183,493 @@ export function App() {
     const remaining = documents.filter((d) => d.id !== docId)
     setDocuments(remaining)
     if (selectedDocId === docId) {
-      setSelectedDocId(remaining[0]?.id ?? null)
-      setActiveQa(null)
+      const nextId = remaining[0]?.id ?? null
+      setSelectedDocId(nextId)
+      setDocDetail(null)
       setPageOcr(null)
+      setActiveQa(null)
     }
   }
 
-  const handleAsk = async (question: string) => {
-    if (!selectedDocId) return
+  const handleAsk = async (promptText: string) => {
+    const trimmed = promptText.trim()
+    if (!trimmed || !selectedDocId || !isDocReady || asking) return
     setAsking(true)
     setQaError(null)
+    setQuestionInput('')
     try {
       const resp = await trustdocApi.askQuestion(selectedDocId, {
-        question,
+        question: trimmed,
         page_number: pageNumber,
         tau_low: tauLow,
         tau_high: tauHigh,
       })
-      setActiveQa(resp)
       const detail = await trustdocApi.getDocumentDetail(selectedDocId)
       setDocDetail(detail)
-      await refreshDocuments()
+      setActiveQa(resp)
+      await loadDocuments()
     } catch (err) {
-      setQaError(err instanceof Error ? err.message : 'Query execution failed')
+      setQaError(err instanceof Error ? err.message : 'Failed to analyze question')
     } finally {
       setAsking(false)
     }
   }
 
-  const selectedSummary = documents.find((d) => d.id === selectedDocId) ?? null
+  const chronologicalHistory = React.useMemo(
+    () => [...(docDetail?.qa_history ?? [])].reverse(),
+    [docDetail],
+  )
+  const prompts = (selectedDocId && CURATED_PROMPTS[selectedDocId]) || [
+    'What is the Date?',
+    'What is the Total Amount?',
+    'What is the Reference Number?',
+  ]
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-slate-50 text-slate-900">
-      {/* Top Navigation Header */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-5">
-        <div className="flex items-center gap-6">
+    <div className="flex h-screen overflow-hidden bg-white text-neutral-900">
+      {/* Left Navigation Sidebar */}
+      <aside className="flex w-64 shrink-0 flex-col border-r border-neutral-200 bg-neutral-50/70">
+        <div className="flex items-center justify-between px-4 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white shadow-xs">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700">
               <ShieldCheck className="h-4 w-4" />
             </div>
             <div>
-              <span className="text-sm font-bold tracking-tight text-slate-950">TrustDoc</span>
-              <span className="ml-2 hidden text-xs text-slate-500 sm:inline">
-                Evidence-Grounded Document Intelligence
-              </span>
+              <p className="text-sm font-semibold tracking-tight text-neutral-950">TrustDoc</p>
+              <p className="text-[11px] text-neutral-500">Local Trustworthy AI</p>
             </div>
           </div>
+        </div>
 
-          <nav className="flex items-center gap-1 rounded-lg bg-slate-100 p-1">
-            {(
-              [
-                ['workbench', 'Document Workbench', FileSearch],
-                ['benchmarks', 'Evaluation Lab', BarChart3],
-                ['architecture', 'Pipeline & Policy', Layers],
-              ] as const
-            ).map(([id, label, Icon]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setView(id)}
+        <div className="px-3 pb-3">
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full justify-start"
+            onClick={() => {
+              setSection('chat')
+              fileInputRef.current?.click()
+            }}
+          >
+            <MessageSquarePlus className="h-4 w-4 text-emerald-700" />
+            New Document Chat
+          </Button>
+        </div>
+
+        <nav className="space-y-0.5 px-2.5 pb-3 border-b border-neutral-200">
+          {(
+            [
+              ['chat', 'Assistant', MessageSquarePlus],
+              ['workspace', 'Document Workspace', FolderOpen],
+              ['research', 'Research Lab', BarChart3],
+              ['settings', 'Settings', Settings],
+            ] as const
+          ).map(([id, label, Icon]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => handleSwitchSection(id)}
+              className={cn(
+                'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors',
+                section === id
+                  ? 'bg-emerald-50 text-emerald-950 ring-1 ring-emerald-200/80'
+                  : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900',
+              )}
+            >
+              <Icon className={cn('h-4 w-4', section === id ? 'text-emerald-700' : 'text-neutral-500')} />
+              {label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="flex items-center justify-between px-4 pt-3 pb-1.5">
+          <span className="text-[11px] font-medium uppercase tracking-wider text-neutral-400">
+            Recent Documents
+          </span>
+          <span className="font-mono text-[10px] text-neutral-400">{documents.length}</span>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-2.5 pb-4 space-y-1">
+          {documents.map((doc) => {
+            const isActive = doc.id === selectedDocId
+            return (
+              <div
+                key={doc.id}
+                onClick={() => {
+                  handleSelectDoc(doc.id)
+                  if (section === 'research' || section === 'settings') setSection('chat')
+                }}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') handleSelectDoc(doc.id)
+                }}
                 className={cn(
-                  'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-all',
-                  view === id
-                    ? 'bg-white text-slate-950 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900',
+                  'group flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs transition-colors',
+                  isActive
+                    ? 'bg-emerald-50/90 text-emerald-950 ring-1 ring-emerald-200'
+                    : 'text-neutral-700 hover:bg-neutral-100',
                 )}
               >
-                <Icon className="h-3.5 w-3.5" />
-                {label}
-              </button>
-            ))}
-          </nav>
+                <div className="flex min-w-0 items-center gap-2">
+                  {doc.source_type === 'upload_pdf' ? (
+                    <FileText className="h-3.5 w-3.5 shrink-0 text-neutral-500" />
+                  ) : (
+                    <FileImage className="h-3.5 w-3.5 shrink-0 text-neutral-500" />
+                  )}
+                  <div className="min-w-0">
+                    <p className="truncate font-medium" title={doc.filename}>
+                      {doc.filename}
+                    </p>
+                    <p className="font-mono text-[10px] text-neutral-500">
+                      {doc.page_count}p ·{' '}
+                      {doc.status === 'ready'
+                        ? `${doc.ocr_line_count} lines`
+                        : doc.status === 'failed'
+                          ? 'Failed'
+                          : 'Processing...'}
+                    </p>
+                  </div>
+                </div>
+
+                {doc.source_type !== 'funsd_sample' && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void handleDelete(doc.id)
+                    }}
+                    className="opacity-0 group-hover:opacity-100 text-neutral-400 hover:text-rose-600"
+                    title="Delete document"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            )
+          })}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="border-t border-neutral-200 px-4 py-3 text-[11px] text-neutral-500">
           {health ? (
-            <>
-              <Badge variant={health.estimator_loaded ? 'answer' : 'review'} className="font-mono text-[11px]">
-                <Activity className="h-3 w-3" />
-                {health.estimator_loaded ? 'Calibrator Ready' : 'Calibrator Missing'}
-              </Badge>
-              <Badge variant="outline" className="hidden md:inline-flex font-mono text-[11px]">
-                <Cpu className="h-3 w-3" />
-                {health.device.toUpperCase()} · {health.database_backend}
-              </Badge>
-            </>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              {health.device.toUpperCase()} · {health.database_backend}
+            </span>
           ) : (
-            <Badge variant="abstain" className="font-mono text-[11px]">
-              API Offline
-            </Badge>
+            <span className="inline-flex items-center gap-1.5 text-rose-600">
+              <span className="h-2 w-2 rounded-full bg-rose-500" />
+              API offline
+            </span>
           )}
         </div>
-      </header>
+      </aside>
 
-      {/* Main Content Body */}
-      <main className="min-h-0 flex-1 overflow-hidden">
-        {view === 'workbench' && (
-          <div className="grid h-full grid-cols-1 lg:grid-cols-[270px_1fr_390px]">
-            <DocumentSidebar
-              documents={documents}
-              selectedId={selectedDocId}
-              uploading={uploading}
-              uploadError={uploadError}
-              onSelect={handleSelectDoc}
-              onUpload={(f) => void handleUpload(f)}
-              onDelete={(id) => void handleDelete(id)}
-            />
+      {/* Hidden Shared Upload Input */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          if (f) void handleUpload(f)
+          e.target.value = ''
+        }}
+      />
+
+      {/* Main Stage */}
+      <main className="flex min-w-0 flex-1 overflow-hidden">
+        {section === 'chat' && (
+          <div className="flex min-w-0 flex-1 overflow-hidden">
+            {/* Conversational Center Column */}
+            <div className="flex min-w-0 flex-1 flex-col bg-white">
+              {/* Calm Top Document Strip */}
+              <div className="flex h-13 shrink-0 items-center justify-between border-b border-neutral-200 px-5">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  {selectedDoc ? (
+                    <>
+                      <span className="truncate text-sm font-medium text-neutral-900">
+                        {selectedDoc.filename}
+                      </span>
+                      {selectedDoc.status === 'ready' ? (
+                        <Badge variant="answer">
+                          <CheckCircle2 className="h-3 w-3" />
+                          {selectedDoc.page_count} page{selectedDoc.page_count > 1 ? 's' : ''} · OCR{' '}
+                          {formatPercent(selectedDoc.mean_ocr_confidence, 1)}
+                        </Badge>
+                      ) : selectedDoc.status === 'failed' ? (
+                        <Badge variant="abstain">
+                          <AlertCircle className="h-3 w-3" />
+                          Failed
+                        </Badge>
+                      ) : (
+                        <Badge variant="review">
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                          Running OCR...
+                        </Badge>
+                      )}
+                    </>
+                  ) : (
+                    <span className="text-sm text-neutral-500">Select or upload a document</span>
+                  )}
+                </div>
+
+                {selectedDoc && (
+                  <Button
+                    type="button"
+                    variant={showDrawer ? 'secondary' : 'outline'}
+                    size="sm"
+                    onClick={() => setShowDrawer((p) => !p)}
+                  >
+                    {showDrawer ? (
+                      <>
+                        <PanelRightClose className="h-3.5 w-3.5" />
+                        Hide Preview
+                      </>
+                    ) : (
+                      <>
+                        <PanelRightOpen className="h-3.5 w-3.5" />
+                        Document &amp; Evidence
+                      </>
+                    )}
+                  </Button>
+                )}
+              </div>
+
+              {/* Message Thread */}
+              <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6">
+                <div className="mx-auto max-w-3xl space-y-6">
+                  {selectedDoc?.status === 'failed' && (
+                    <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800">
+                      Document processing failed: {selectedDoc.error_message ?? 'Unknown error'}
+                    </div>
+                  )}
+
+                  {chronologicalHistory.length === 0 ? (
+                    <div className="py-12 text-center">
+                      <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700">
+                        <ShieldCheck className="h-5 w-5" />
+                      </div>
+                      <h1 className="text-xl font-semibold tracking-tight text-neutral-900">
+                        Ask anything about this document
+                      </h1>
+                      <p className="mx-auto mt-2 max-w-md text-sm text-neutral-500">
+                        Answers are verified against OCR regions, 2D key-value layout, and NLI
+                        entailment, reporting calibrated reliability and abstaining when evidence
+                        is missing.
+                      </p>
+
+                      {isDocReady && (
+                        <div className="mt-6 flex flex-wrap justify-center gap-2">
+                          {prompts.map((prompt) => (
+                            <button
+                              key={prompt}
+                              type="button"
+                              onClick={() => void handleAsk(prompt)}
+                              className="rounded-xl border border-neutral-200 bg-white px-3.5 py-2 text-xs font-medium text-neutral-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50/60"
+                            >
+                              {prompt}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    chronologicalHistory.map((item) => (
+                      <ChatMessageCard
+                        key={item.query_id}
+                        item={item}
+                        isSelected={activeQa?.query_id === item.query_id}
+                        onInspectEvidence={(qaItem) => {
+                          setPageNumber(qaItem.page_number)
+                          setActiveQa(qaItem)
+                          setShowDrawer(true)
+                        }}
+                      />
+                    ))
+                  )}
+
+                  {asking && (
+                    <div className="flex items-center gap-2.5 text-xs text-neutral-500">
+                      <Loader2 className="h-4 w-4 animate-spin text-emerald-700" />
+                      Extracting answer, grounding evidence boxes, and verifying NLI support...
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Clean Input Composer */}
+              <div className="shrink-0 border-t border-neutral-100 bg-white px-4 py-4 sm:px-6">
+                <div className="mx-auto max-w-3xl">
+                  {(uploadError || qaError) && (
+                    <div className="mb-2.5 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                      <span>{uploadError || qaError}</span>
+                    </div>
+                  )}
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      void handleAsk(questionInput)
+                    }}
+                    className="flex items-center gap-2 rounded-2xl border border-neutral-200 bg-white p-2 focus-within:border-emerald-500"
+                  >
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      disabled={uploading}
+                      onClick={() => fileInputRef.current?.click()}
+                      title="Attach PDF or document image"
+                    >
+                      {uploading ? (
+                        <Loader2 className="h-4 w-4 animate-spin text-emerald-700" />
+                      ) : (
+                        <Paperclip className="h-4 w-4" />
+                      )}
+                    </Button>
+
+                    <input
+                      type="text"
+                      value={questionInput}
+                      onChange={(e) => setQuestionInput(e.target.value)}
+                      disabled={!isDocReady || asking}
+                      placeholder={
+                        isDocReady
+                          ? 'Ask a question or test an unanswerable field...'
+                          : 'Upload or wait for OCR processing to finish...'
+                      }
+                      className="flex-1 bg-transparent px-1 text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none disabled:text-neutral-400"
+                    />
+
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={!isDocReady || asking || !questionInput.trim()}
+                      className="rounded-xl"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      Send
+                    </Button>
+                  </form>
+
+                  <div className="mt-1.5 flex items-center justify-between px-1 text-[11px] text-neutral-400">
+                    <span>Supports PDF (up to 20 pages), PNG, JPG, TIFF · Local inference only</span>
+                    <span className="font-mono">
+                      τ_low={tauLow.toFixed(2)} · τ_high={tauHigh.toFixed(2)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Slide-Over Evidence & PDF/OCR Preview Drawer */}
+            {showDrawer && (
+              <div className="hidden w-[460px] shrink-0 border-l border-neutral-200 lg:block xl:w-[540px]">
+                <DocumentCanvas
+                  pageOcr={pageOcr}
+                  pageNumber={pageNumber}
+                  totalPages={selectedDoc?.page_count ?? 1}
+                  activeQa={activeQa}
+                  loading={loadingPage}
+                  defaultShowBoxes={defaultOcrBoxes}
+                  onPageChange={(p) => setPageNumber(p)}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        {section === 'workspace' && (
+          <div className="flex-1 overflow-hidden">
             <DocumentCanvas
               pageOcr={pageOcr}
               pageNumber={pageNumber}
-              totalPages={selectedSummary?.page_count ?? 1}
+              totalPages={selectedDoc?.page_count ?? 1}
               activeQa={activeQa}
               loading={loadingPage}
+              defaultShowBoxes={defaultOcrBoxes}
               onPageChange={(p) => setPageNumber(p)}
-            />
-            <TrustInspector
-              docId={selectedDocId}
-              docFilename={selectedSummary?.filename ?? null}
-              docReady={selectedSummary?.status === 'ready'}
-              pageNumber={pageNumber}
-              asking={asking}
-              qaError={qaError}
-              activeQa={activeQa}
-              history={docDetail?.qa_history ?? []}
-              tauLow={tauLow}
-              tauHigh={tauHigh}
-              onThresholdsChange={(low, high) => {
-                setTauLow(low)
-                setTauHigh(high)
-              }}
-              onAsk={(q) => void handleAsk(q)}
-              onSelectHistory={(item) => {
-                setPageNumber(item.page_number)
-                setActiveQa(item)
-              }}
             />
           </div>
         )}
 
-        {view === 'benchmarks' && (
-          <div className="h-full overflow-y-auto">
+        {section === 'research' && (
+          <div className="flex-1 overflow-y-auto bg-white">
             <EvaluationDashboard overview={overview} loading={loadingOverview} />
           </div>
         )}
 
-        {view === 'architecture' && (
-          <div className="mx-auto max-w-5xl space-y-6 overflow-y-auto p-6 h-full">
+        {section === 'settings' && (
+          <div className="mx-auto max-w-2xl flex-1 space-y-6 overflow-y-auto p-8">
+            <div>
+              <h2 className="text-lg font-semibold text-neutral-900">Settings &amp; Policy Controls</h2>
+              <p className="text-xs text-neutral-500">
+                Configure selective prediction thresholds and local viewer defaults.
+              </p>
+            </div>
+
             <Card>
               <CardHeader>
-                <CardTitle>Eight-Stage TrustDoc Processing &amp; Verification Pipeline</CardTitle>
+                <CardTitle>Three-Way Selective Answering Thresholds</CardTitle>
               </CardHeader>
-              <CardContent className="space-y-4 text-xs text-slate-700 leading-relaxed">
-                <div className="grid gap-3 md:grid-cols-4">
-                  {[
-                    ['1. PDF / Image Ingestion', 'pypdfium2 multi-page rendering + Laplacian/contrast quality audit'],
-                    ['2. Self-Contained OCR', 'RapidOCR ONNX line polygons + per-line confidence'],
-                    ['3. Multimodal DocQA', 'LayoutLM-DocQA over 2D coordinates returning span & raw confidence'],
-                    ['4. Selective Triage', '14-signal logistic estimator (Grounding + DeBERTa NLI + Quality) → ANSWER / REVIEW / ABSTAIN'],
-                  ].map(([title, desc]) => (
-                    <div key={title} className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-                      <p className="font-semibold text-slate-900">{title}</p>
-                      <p className="mt-1 text-slate-600">{desc}</p>
-                    </div>
-                  ))}
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-900 p-4 font-mono text-[11px] text-slate-100">
-                  <p>FastAPI Endpoints: GET /api/health · GET/POST /api/documents · GET /api/documents/{'{id}'}/pages/{'{p}'} · POST /api/documents/{'{id}'}/qa · GET /api/experiments/overview</p>
-                  <p className="mt-1 text-slate-400">
-                    Active Thresholds: τ_low = {tauLow.toFixed(2)} (ABSTAIN below) · τ_high = {tauHigh.toFixed(2)} (ANSWER above)
+              <CardContent className="space-y-4 text-xs">
+                <div className="space-y-1.5">
+                  <div className="flex justify-between">
+                    <span className="font-medium text-neutral-700">Abstention Cutoff (τ_low)</span>
+                    <span className="font-mono font-semibold">{tauLow.toFixed(2)}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.1}
+                    max={0.6}
+                    step={0.05}
+                    value={tauLow}
+                    onChange={(e) => {
+                      const v = Number(e.target.value)
+                      setTauLow(v)
+                      if (tauHigh <= v) setTauHigh(Math.min(0.95, Number((v + 0.05).toFixed(2))))
+                    }}
+                    className="w-full accent-emerald-700"
+                  />
+                  <p className="text-neutral-500">
+                    Predictions with calibrated reliability below {tauLow.toFixed(2)} automatically abstain.
                   </p>
+                </div>
+
+                <div className="space-y-1.5 border-t border-neutral-100 pt-3">
+                  <div className="flex justify-between">
+                    <span className="font-medium text-neutral-700">Auto-Answer Cutoff (τ_high)</span>
+                    <span className="font-mono font-semibold">{tauHigh.toFixed(2)}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.4}
+                    max={0.9}
+                    step={0.05}
+                    value={tauHigh}
+                    onChange={(e) => {
+                      const v = Number(e.target.value)
+                      setTauHigh(v)
+                      if (tauLow >= v) setTauLow(Math.max(0.05, Number((v - 0.05).toFixed(2))))
+                    }}
+                    className="w-full accent-emerald-700"
+                  />
+                  <p className="text-neutral-500">
+                    Scores between {tauLow.toFixed(2)} and {tauHigh.toFixed(2)} are flagged for human verification.
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between border-t border-neutral-100 pt-3">
+                  <span className="font-medium text-neutral-700">Show OCR boxes by default in viewer</span>
+                  <input
+                    type="checkbox"
+                    checked={defaultOcrBoxes}
+                    onChange={(e) => setDefaultOcrBoxes(e.target.checked)}
+                    className="h-4 w-4 accent-emerald-700"
+                  />
                 </div>
               </CardContent>
             </Card>

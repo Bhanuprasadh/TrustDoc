@@ -5,14 +5,14 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 disabled:pointer-events-none disabled:opacity-50',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/25 disabled:pointer-events-none disabled:opacity-50',
   {
     variants: {
       variant: {
-        default: 'bg-slate-900 text-white shadow-xs hover:bg-slate-800',
-        secondary: 'bg-slate-100 text-slate-900 hover:bg-slate-200',
-        outline: 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
-        ghost: 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+        default: 'bg-emerald-700 text-white hover:bg-emerald-800',
+        secondary: 'bg-emerald-50 text-emerald-900 border border-emerald-200 hover:bg-emerald-100/70',
+        outline: 'border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50',
+        ghost: 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900',
         destructive: 'bg-rose-600 text-white hover:bg-rose-700',
       },
       size: {

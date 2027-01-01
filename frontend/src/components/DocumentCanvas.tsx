@@ -26,6 +26,7 @@ interface DocumentCanvasProps {
   totalPages: number
   activeQa: QAResponse | null
   loading: boolean
+  defaultShowBoxes?: boolean
   onPageChange: (page: number) => void
 }
 
@@ -40,10 +41,11 @@ export function DocumentCanvas({
   totalPages,
   activeQa,
   loading,
+  defaultShowBoxes = true,
   onPageChange,
 }: DocumentCanvasProps) {
-  const [zoom, setZoom] = React.useState(1.0)
-  const [showOcrBoxes, setShowOcrBoxes] = React.useState(true)
+  const [zoom, setZoom] = React.useState(0.9)
+  const [showOcrBoxes, setShowOcrBoxes] = React.useState(defaultShowBoxes)
   const [hoveredLine, setHoveredLine] = React.useState<OCRLine | null>(null)
 
   const quality = pageOcr?.quality
@@ -52,17 +54,17 @@ export function DocumentCanvas({
 
   const answerColor =
     activeQa?.decision === 'ANSWER'
-      ? { stroke: '#059669', fill: 'rgba(16, 185, 129, 0.16)', tagBg: '#059669' }
+      ? { stroke: '#15803d', fill: 'rgba(22, 163, 74, 0.14)', tagBg: '#15803d' }
       : activeQa?.decision === 'REVIEW'
-        ? { stroke: '#d97706', fill: 'rgba(245, 158, 11, 0.18)', tagBg: '#d97706' }
-        : { stroke: '#e11d48', fill: 'rgba(244, 63, 94, 0.15)', tagBg: '#e11d48' }
+        ? { stroke: '#b45309', fill: 'rgba(217, 119, 6, 0.14)', tagBg: '#b45309' }
+        : { stroke: '#be123c', fill: 'rgba(225, 29, 72, 0.12)', tagBg: '#be123c' }
 
   return (
-    <section className="flex h-full min-w-0 flex-col bg-slate-100/70">
+    <section className="flex h-full min-w-0 flex-col bg-neutral-50">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 bg-white px-4 py-2.5">
         <div className="flex items-center gap-2">
-          <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+          <div className="flex items-center rounded-lg border border-neutral-200 bg-neutral-50 p-0.5">
             <Button
               type="button"
               variant="ghost"
@@ -73,7 +75,7 @@ export function DocumentCanvas({
             >
               <ChevronLeft className="h-4 w-4" />
             </Button>
-            <span className="px-2 font-mono text-xs text-slate-700">
+            <span className="px-2 font-mono text-xs text-neutral-700">
               Page {pageNumber} / {Math.max(1, totalPages)}
             </span>
             <Button
@@ -100,38 +102,27 @@ export function DocumentCanvas({
           </Button>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           {quality && (
-            <div className="hidden xl:flex items-center gap-2 font-mono text-[11px] text-slate-600">
-              <Badge variant="outline" className="font-mono text-[11px]">
-                OCR Conf {formatPercent(quality.mean_ocr_confidence, 1)}
-              </Badge>
-              <Badge
-                variant={quality.low_conf_ratio > 0.12 ? 'review' : 'outline'}
-                className="font-mono text-[11px]"
-              >
-                Low-Conf {formatPercent(quality.low_conf_ratio, 1)}
-              </Badge>
-              <Badge variant="outline" className="font-mono text-[11px]">
-                Sharpness {quality.laplacian_variance.toFixed(0)}
-              </Badge>
-            </div>
+            <Badge variant="outline" className="hidden sm:inline-flex font-mono text-[11px]">
+              OCR Conf {formatPercent(quality.mean_ocr_confidence, 1)}
+            </Badge>
           )}
 
-          <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+          <div className="flex items-center rounded-lg border border-neutral-200 bg-neutral-50 p-0.5">
             <Button
               type="button"
               variant="ghost"
               size="icon"
               className="h-7 w-7"
-              onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.15).toFixed(2))))}
+              onClick={() => setZoom((z) => Math.max(0.45, Number((z - 0.15).toFixed(2))))}
             >
               <ZoomOut className="h-3.5 w-3.5" />
             </Button>
             <button
               type="button"
-              onClick={() => setZoom(1.0)}
-              className="px-2 font-mono text-xs text-slate-700 hover:text-slate-950"
+              onClick={() => setZoom(0.9)}
+              className="px-2 font-mono text-xs text-neutral-700 hover:text-neutral-950"
             >
               {Math.round(zoom * 100)}%
             </button>
@@ -148,53 +139,45 @@ export function DocumentCanvas({
         </div>
       </div>
 
-      {/* Hover / Active Legend Bar */}
-      <div className="flex min-h-8 items-center justify-between border-b border-slate-200/80 bg-slate-50 px-4 py-1 text-[11px] text-slate-600">
+      {/* Hover / Legend Strip */}
+      <div className="flex min-h-8 items-center justify-between border-b border-neutral-200 bg-white px-4 py-1 text-[11px] text-neutral-600">
         <div className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-xs border border-sky-500 bg-sky-400/20" />
-            OCR Line
+            <span className="h-2.5 w-2.5 rounded-xs border border-neutral-400 bg-neutral-200/50" />
+            OCR Region
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-xs border border-dashed border-amber-500 bg-amber-400/20" />
-            Low-Conf (&lt;70%)
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-xs border-2 border-indigo-600 bg-indigo-500/20" />
+            <span className="h-2.5 w-2.5 rounded-xs border-2 border-neutral-800 bg-neutral-700/10" />
             Question Anchor
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-xs border-2 border-emerald-600 bg-emerald-500/20" />
-            Evidence Match
+            <span className="h-2.5 w-2.5 rounded-xs border-2 border-emerald-700 bg-emerald-500/20" />
+            Evidence Span
           </span>
         </div>
 
-        <div className="max-w-md truncate font-mono text-[11px] text-slate-700">
-          {hoveredLine ? (
-            <span>
-              &ldquo;{hoveredLine.text}&rdquo; ({formatPercent(hoveredLine.confidence, 1)})
-            </span>
-          ) : (
-            <span>Hover any box to inspect OCR text &amp; confidence</span>
-          )}
+        <div className="max-w-[240px] truncate font-mono text-[11px] text-neutral-700">
+          {hoveredLine
+            ? `"${hoveredLine.text}" (${formatPercent(hoveredLine.confidence, 1)})`
+            : 'Hover any OCR region'}
         </div>
       </div>
 
       {/* Scrollable Page Canvas */}
-      <div className="flex-1 overflow-auto p-6">
+      <div className="flex-1 overflow-auto p-5">
         {loading || !pageOcr ? (
           <div className="flex h-full items-center justify-center">
-            <div className="flex flex-col items-center gap-2 text-center text-slate-500">
-              <ScanText className="h-8 w-8 text-slate-400" />
-              <p className="text-sm font-medium">
-                {loading ? 'Loading document page and OCR regions...' : 'Select a ready document to inspect'}
+            <div className="flex flex-col items-center gap-2 text-center text-neutral-500">
+              <ScanText className="h-7 w-7 text-neutral-400" />
+              <p className="text-xs font-medium">
+                {loading ? 'Loading document page and OCR regions...' : 'Select a document to preview'}
               </p>
             </div>
           </div>
         ) : (
           <div className="mx-auto flex justify-center">
             <div
-              className="relative overflow-hidden rounded-lg border border-slate-300 bg-white shadow-md"
+              className="relative overflow-hidden rounded-lg border border-neutral-200 bg-white shadow-xs"
               style={{
                 width: `${Math.round(pageOcr.width * zoom)}px`,
                 height: `${Math.round(pageOcr.height * zoom)}px`,
@@ -227,15 +210,15 @@ export function DocumentCanvas({
                         height={line.box.y2 - line.box.y1}
                         fill={
                           isHovered
-                            ? 'rgba(37, 99, 235, 0.16)'
+                            ? 'rgba(22, 163, 74, 0.14)'
                             : isLow
-                              ? 'rgba(245, 158, 11, 0.12)'
-                              : 'rgba(14, 165, 233, 0.05)'
+                              ? 'rgba(217, 119, 6, 0.10)'
+                              : 'rgba(100, 116, 139, 0.04)'
                         }
-                        stroke={isHovered ? '#2563eb' : isLow ? '#d97706' : '#0284c7'}
-                        strokeWidth={isHovered ? 2.5 : 1.1}
+                        stroke={isHovered ? '#15803d' : isLow ? '#d97706' : '#94a3b8'}
+                        strokeWidth={isHovered ? 2.5 : 1}
                         strokeDasharray={isLow ? '4 2' : undefined}
-                        className="cursor-pointer transition-opacity"
+                        className="cursor-pointer"
                         onMouseEnter={() => setHoveredLine(line)}
                         onMouseLeave={() => setHoveredLine(null)}
                       />
@@ -249,8 +232,8 @@ export function DocumentCanvas({
                       y={anchorBox.y1}
                       width={anchorBox.x2 - anchorBox.x1}
                       height={anchorBox.y2 - anchorBox.y1}
-                      fill="rgba(37, 99, 235, 0.14)"
-                      stroke="#2563eb"
+                      fill="rgba(17, 24, 39, 0.08)"
+                      stroke="#1f2937"
                       strokeWidth={3}
                       rx={3}
                     />
@@ -259,7 +242,7 @@ export function DocumentCanvas({
                       y={Math.max(0, anchorBox.y1 - 18)}
                       width={86}
                       height={16}
-                      fill="#2563eb"
+                      fill="#1f2937"
                       rx={3}
                     />
                     <text
