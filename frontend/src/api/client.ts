@@ -10,8 +10,30 @@ import type {
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? ''
 
-async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE}${url}`, init)
+interface JsonRequestOptions extends RequestInit {
+  timeoutMs?: number
+}
+
+async function requestJson<T>(url: string, init?: JsonRequestOptions): Promise<T> {
+  const { timeoutMs = 20_000, ...fetchInit } = init ?? {}
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs)
+
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}${url}`, {
+      ...fetchInit,
+      signal: controller.signal,
+    })
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('Request timed out while waiting for the TrustDoc backend server.')
+    }
+    throw err
+  } finally {
+    window.clearTimeout(timer)
+  }
+
   if (!response.ok) {
     let detail = `HTTP ${response.status}`
     try {
@@ -29,10 +51,11 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const trustdocApi = {
-  getHealth: (): Promise<HealthResponse> => requestJson<HealthResponse>('/api/health'),
+  getHealth: (): Promise<HealthResponse> =>
+    requestJson<HealthResponse>('/api/health', { timeoutMs: 8_000 }),
 
   listDocuments: (): Promise<DocumentSummary[]> =>
-    requestJson<DocumentSummary[]>('/api/documents'),
+    requestJson<DocumentSummary[]>('/api/documents', { timeoutMs: 10_000 }),
 
   uploadDocument: (file: File): Promise<DocumentSummary> => {
     const formData = new FormData()
@@ -40,6 +63,7 @@ export const trustdocApi = {
     return requestJson<DocumentSummary>('/api/documents/upload', {
       method: 'POST',
       body: formData,
+      timeoutMs: 120_000,
     })
   },
 
@@ -59,6 +83,7 @@ export const trustdocApi = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
+      timeoutMs: 60_000,
     }),
 
   getExperimentsOverview: (): Promise<ExperimentOverviewResponse> =>

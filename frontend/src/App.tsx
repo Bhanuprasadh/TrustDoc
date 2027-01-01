@@ -83,6 +83,7 @@ export function App() {
   const [loadingOverview, setLoadingOverview] = React.useState(false)
 
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
+  const pollInFlightRef = React.useRef(false)
 
   const loadDocuments = React.useCallback(async () => {
     const docs = await trustdocApi.listDocuments()
@@ -110,14 +111,32 @@ export function App() {
     }
   }, [])
 
+  const hasPendingDocuments = documents.some(
+    (d) => d.status === 'pending' || d.status === 'processing',
+  )
+
   React.useEffect(() => {
-    const hasPending = documents.some((d) => d.status === 'pending' || d.status === 'processing')
-    if (!hasPending) return
+    if (!hasPendingDocuments) return
+    let active = true
+    const poll = async () => {
+      if (!active || pollInFlightRef.current) return
+      pollInFlightRef.current = true
+      try {
+        await loadDocuments()
+      } catch {
+        // Ignore transient polling failures and try again on the next tick
+      } finally {
+        pollInFlightRef.current = false
+      }
+    }
     const timer = window.setInterval(() => {
-      void loadDocuments()
-    }, 500)
-    return () => window.clearInterval(timer)
-  }, [documents, loadDocuments])
+      void poll()
+    }, 600)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [hasPendingDocuments, loadDocuments])
 
   const selectedDoc = documents.find((d) => d.id === selectedDocId) ?? null
   const isDocReady = selectedDoc?.status === 'ready'
@@ -139,6 +158,11 @@ export function App() {
             : detail.qa_history[0] ?? null,
         )
       })
+      .catch((err) => {
+        if (!cancelled) {
+          setQaError(err instanceof Error ? err.message : 'Failed to load document details')
+        }
+      })
       .finally(() => {
         if (!cancelled) setLoadingPage(false)
       })
@@ -158,15 +182,15 @@ export function App() {
     }
   }
 
-  const handleSelectDoc = (docId: string) => {
+  const handleSelectDoc = (docId: string, readyOverride?: boolean) => {
     setSelectedDocId(docId)
     setPageNumber(1)
     setDocDetail(null)
     setPageOcr(null)
     setActiveQa(null)
     setQaError(null)
-    const target = documents.find((d) => d.id === docId)
-    setLoadingPage(target?.status === 'ready')
+    const targetReady = readyOverride ?? documents.find((d) => d.id === docId)?.status === 'ready'
+    setLoadingPage(targetReady)
   }
 
   const handleUpload = async (file: File) => {
@@ -174,9 +198,10 @@ export function App() {
     setUploadError(null)
     try {
       const created = await trustdocApi.uploadDocument(file)
-      await loadDocuments()
-      handleSelectDoc(created.id)
+      setDocuments((prev) => [created, ...prev.filter((d) => d.id !== created.id)])
+      handleSelectDoc(created.id, created.status === 'ready')
       setSection('chat')
+      void loadDocuments().catch(() => undefined)
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Document upload failed')
     } finally {

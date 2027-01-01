@@ -1,4 +1,7 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
+from threading import Thread
 
 import uvicorn
 from fastapi import FastAPI
@@ -15,6 +18,7 @@ def create_app(
     inference_service: InferenceService | None = None,
     experiments_root: Path | None = None,
     seed_samples: bool = True,
+    warmup: bool = False,
 ) -> FastAPI:
     """Construct the TrustDoc FastAPI application with decoupled service dependencies."""
     resolved_storage = storage_dir or Path("artifacts/app_storage")
@@ -29,15 +33,23 @@ def create_app(
     )
     if seed_samples:
         doc_service.seed_curated_funsd_samples()
+    doc_service.recover_interrupted_documents()
 
     eval_service = EvaluationService(
         experiments_root=experiments_root or Path("artifacts/experiments")
     )
 
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        if warmup:
+            Thread(target=resolved_inference.warmup, daemon=True, name="trustdoc-warmup").start()
+        yield
+
     application = FastAPI(
         title="TrustDoc API",
         version="0.1.0",
         description="Trustworthy AI for Intelligent Document Understanding",
+        lifespan=lifespan,
     )
     application.add_middleware(
         CORSMiddleware,
@@ -63,7 +75,7 @@ def create_app(
     return application
 
 
-app = create_app()
+app = create_app(warmup=True)
 
 
 def serve() -> None:

@@ -231,3 +231,45 @@ def test_inference_service_lazy_pipeline_init_does_not_deadlock():
     )
     pipeline = svc._get_pipeline()
     assert pipeline is not None
+
+
+def test_recover_interrupted_documents_on_startup(tmp_path: Path):
+    storage_dir = tmp_path / "storage"
+    app1 = create_app(
+        storage_dir=storage_dir,
+        inference_service=_make_fake_inference_service(),
+        experiments_root=Path("artifacts/experiments"),
+        seed_samples=False,
+    )
+    summary = app1.state.document_service.ingest_upload(
+        filename="interrupted.png",
+        content_type="image/png",
+        data=_create_sample_png_bytes(),
+    )
+    assert summary.status == "pending"
+
+    # Re-creating the app simulates a server restart leaving an orphaned pending doc
+    app2 = create_app(
+        storage_dir=storage_dir,
+        inference_service=_make_fake_inference_service(),
+        experiments_root=Path("artifacts/experiments"),
+        seed_samples=False,
+    )
+    client = TestClient(app2)
+    detail = client.get(f"/api/documents/{summary.id}")
+    assert detail.status_code == 200
+    assert detail.json()["document"]["status"] == "failed"
+    assert "interrupted" in (detail.json()["document"]["error_message"] or "").lower()
+
+
+def test_import_ocr_engine_before_preprocessing_no_circular_import():
+    import subprocess
+    import sys
+
+    proc = subprocess.run(
+        [sys.executable, "-c", "import trustdoc.ocr.engine; import trustdoc.preprocessing.pdf"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr

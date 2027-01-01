@@ -10,6 +10,7 @@ from transformers import (
 )
 
 from trustdoc.datasets.funsd_entities import normalize_box_1000
+from trustdoc.hf_loader import load_hf_pretrained
 from trustdoc.schemas.qa import QAExample, QAPrediction, RetrievedRegion
 
 
@@ -68,8 +69,8 @@ class ExtractiveQABaseline:
         self.model_name = model_name
         self.device = torch.device(device)
         self.max_length = max_length
-        self.tokenizer = AutoTokenizer.from_pretrained(model_name)
-        model = AutoModelForQuestionAnswering.from_pretrained(model_name)
+        self.tokenizer = load_hf_pretrained(AutoTokenizer, model_name)
+        model = load_hf_pretrained(AutoModelForQuestionAnswering, model_name)
         model.to(self.device)  # type: ignore[arg-type]
         self.model = model
         self.model.eval()
@@ -143,8 +144,8 @@ class LayoutLMDocQABaseline:
         self.model_name = model_name
         self.device = torch.device(device)
         self.max_length = max_length
-        self.tokenizer = AutoTokenizer.from_pretrained(model_name)
-        model = LayoutLMForQuestionAnswering.from_pretrained(model_name)
+        self.tokenizer = load_hf_pretrained(AutoTokenizer, model_name)
+        model = load_hf_pretrained(LayoutLMForQuestionAnswering, model_name)
         model.to(self.device)  # type: ignore[arg-type]
         self.model = model
         self.model.eval()

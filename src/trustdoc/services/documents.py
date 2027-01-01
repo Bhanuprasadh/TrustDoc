@@ -15,7 +15,7 @@ from trustdoc.db.models import (
     QAHistoryRecord,
     utc_now,
 )
-from trustdoc.preprocessing import extract_pdf_pages
+from trustdoc.preprocessing import iter_pdf_pages
 from trustdoc.schemas.api import (
     DocumentDetailResponse,
     DocumentPageOCRResponse,
@@ -167,8 +167,33 @@ class DocumentService:
             session.refresh(record)
             return self._to_summary(record)
 
+    def recover_interrupted_documents(self) -> int:
+        """Mark leftover pending/processing documents from prior server runs as failed."""
+        with self.session_factory() as session:
+            stuck = list(
+                session.scalars(
+                    select(DocumentRecord).where(
+                        DocumentRecord.status.in_(("pending", "processing"))
+                    )
+                ).all()
+            )
+            for doc in stuck:
+                doc.status = "failed"
+                doc.error_message = (
+                    "Document extraction was interrupted before completion. "
+                    "Please delete this entry and upload the document again."
+                )
+                doc.updated_at = utc_now()
+            if stuck:
+                session.commit()
+            return len(stuck)
+
+    def _document_exists(self, doc_id: str) -> bool:
+        with self.session_factory() as session:
+            return session.get(DocumentRecord, doc_id) is not None
+
     def process_document(self, doc_id: str) -> None:
-        """Render PDF/image pages and run RapidOCR extraction + quality assessment."""
+        """Render PDF/image pages and run text extraction + image quality profiling."""
         with self.session_factory() as session:
             record = session.get(DocumentRecord, doc_id)
             if record is None:
@@ -188,19 +213,23 @@ class DocumentService:
 
         try:
             if source_type == "upload_pdf":
-                page_entries = extract_pdf_pages(file_path, pages_dir, doc_id=doc_id)
+                page_stream = iter_pdf_pages(file_path, pages_dir, doc_id=doc_id)
             else:
                 try:
                     with Image.open(file_path) as img:
                         rgb_img = img.convert("RGB")
                         page_1 = pages_dir / "page_1.png"
                         rgb_img.save(page_1, format="PNG")
-                        page_entries = [(page_1, None)]
+                        page_stream = iter([(1, 1, page_1, None)])
                 except UnidentifiedImageError as exc:
                     raise ValueError(f"Unreadable or corrupt image file: {exc}") from exc
 
             page_rows: list[DocumentPageRecord] = []
-            for idx, (page_path, preextracted_ocr) in enumerate(page_entries, start=1):
+            for idx, _total_pages, page_path, preextracted_ocr in page_stream:
+                if not self._document_exists(doc_id):
+                    shutil.rmtree(doc_dir, ignore_errors=True)
+                    return
+
                 ocr_doc = (
                     preextracted_ocr
                     if preextracted_ocr is not None
@@ -208,6 +237,10 @@ class DocumentService:
                         page_path, document_id=f"{doc_id}_p{idx}"
                     )
                 )
+                if not self._document_exists(doc_id):
+                    shutil.rmtree(doc_dir, ignore_errors=True)
+                    return
+
                 ocr_json = ocr_dir / f"page_{idx}.json"
                 ocr_json.write_text(ocr_doc.model_dump_json(indent=2), encoding="utf-8")
                 page_rows.append(
@@ -230,6 +263,7 @@ class DocumentService:
             with self.session_factory() as session:
                 db_doc = session.get(DocumentRecord, doc_id)
                 if db_doc is None:
+                    shutil.rmtree(doc_dir, ignore_errors=True)
                     return
                 db_doc.pages.clear()
                 session.flush()

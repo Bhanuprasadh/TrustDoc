@@ -4,6 +4,7 @@ from typing import Any
 import torch
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
+from trustdoc.hf_loader import load_hf_pretrained
 from trustdoc.schemas.qa import DocumentRegion
 
 
@@ -64,8 +65,8 @@ class NLIVerifier:
         if self.model is not None or self._score_callable is not None:
             return
 
-        self.tokenizer = AutoTokenizer.from_pretrained(self.model_name)
-        model = AutoModelForSequenceClassification.from_pretrained(self.model_name)
+        self.tokenizer = load_hf_pretrained(AutoTokenizer, self.model_name)
+        model = load_hf_pretrained(AutoModelForSequenceClassification, self.model_name)
         model.to(self.device)  # type: ignore[arg-type]
         model.eval()
         self.model = model

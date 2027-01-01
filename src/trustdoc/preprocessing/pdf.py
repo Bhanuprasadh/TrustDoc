@@ -1,10 +1,11 @@
+from collections.abc import Iterator
 from pathlib import Path
 from time import perf_counter
 
 import numpy as np
 import pypdfium2 as pdfium
 
-from trustdoc.ocr.engine import sort_reading_order, summarize_ocr_confidence
+from trustdoc.ocr.postprocess import sort_reading_order, summarize_ocr_confidence
 from trustdoc.ocr.reconstruction import heal_ocr_text, reconstruct_ocr_document
 from trustdoc.preprocessing.quality import compute_image_quality
 from trustdoc.schemas.document import (
@@ -95,19 +96,19 @@ def _extract_native_pdf_ocr(
     return reconstruct_ocr_document(raw_doc)
 
 
-def extract_pdf_pages(
+def iter_pdf_pages(
     pdf_path: Path,
     output_dir: Path,
     doc_id: str,
     scale: float = 1.5,
     max_pages: int = 20,
-) -> list[tuple[Path, OCRDocumentResult | None]]:
-    """Render PDF pages to PNG and extract native embedded text/boxes when available."""
+    max_side_len: float = 1600.0,
+) -> Iterator[tuple[int, int, Path, OCRDocumentResult | None]]:
+    """Yield (page_number, total_pages, png_path, native_ocr_or_none) lazily per PDF page."""
     if not pdf_path.is_file():
         raise FileNotFoundError(f"PDF file not found: {pdf_path}")
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    results: list[tuple[Path, OCRDocumentResult | None]] = []
     document = pdfium.PdfDocument(str(pdf_path))
     try:
         total_pages = len(document)
@@ -120,7 +121,11 @@ def extract_pdf_pages(
 
         for index in range(total_pages):
             page = document[index]
-            bitmap = page.render(scale=scale)
+            width_pt, height_pt = page.get_size()
+            max_pt = max(float(width_pt), float(height_pt), 1.0)
+            # Clamp render scale so wide/high-DPI PDFs stay fast and bounded in RAM
+            effective_scale = min(scale, max_side_len / max_pt) if max_side_len > 0 else scale
+            bitmap = page.render(scale=max(0.25, effective_scale))
             try:
                 pil_image = bitmap.to_pil().convert("RGB")
                 page_path = output_dir / f"page_{index + 1}.png"
@@ -134,14 +139,32 @@ def extract_pdf_pages(
                     width=width,
                     height=height,
                 )
-                results.append((page_path, native_ocr))
             finally:
                 bitmap.close()
                 page.close()
+            yield index + 1, total_pages, page_path, native_ocr
     finally:
         document.close()
 
-    return results
+
+def extract_pdf_pages(
+    pdf_path: Path,
+    output_dir: Path,
+    doc_id: str,
+    scale: float = 1.5,
+    max_pages: int = 20,
+) -> list[tuple[Path, OCRDocumentResult | None]]:
+    """Render PDF pages to PNG and extract native embedded text/boxes when available."""
+    return [
+        (page_path, native_ocr)
+        for _, _, page_path, native_ocr in iter_pdf_pages(
+            pdf_path=pdf_path,
+            output_dir=output_dir,
+            doc_id=doc_id,
+            scale=scale,
+            max_pages=max_pages,
+        )
+    ]
 
 
 def render_pdf_to_images(

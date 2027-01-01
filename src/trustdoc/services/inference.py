@@ -42,7 +42,8 @@ class InferenceService:
         self._ocr_extractor = ocr_extractor
         self._pipeline = pipeline
         self._qa_callable = qa_callable
-        self._lock = RLock()
+        self._ocr_lock = RLock()
+        self._pipeline_lock = RLock()
 
     def is_estimator_ready(self) -> bool:
         return self._pipeline is not None or self.estimator_path.is_file()
@@ -56,13 +57,13 @@ class InferenceService:
         return 0.35, 0.65
 
     def _get_ocr_extractor(self) -> RapidOCRExtractor:
-        with self._lock:
+        with self._ocr_lock:
             if self._ocr_extractor is None:
                 self._ocr_extractor = RapidOCRExtractor()
             return self._ocr_extractor
 
     def _get_pipeline(self) -> TrustDocPipeline:
-        with self._lock:
+        with self._pipeline_lock:
             if self._pipeline is None:
                 if not self.estimator_path.is_file():
                     raise FileNotFoundError(
@@ -80,6 +81,13 @@ class InferenceService:
                     device=self.device,
                 )
             return self._pipeline
+
+    def warmup(self) -> None:
+        """Pre-load OCR engine, QA model, and NLI verifier cleanly in the background."""
+        _ = self._get_ocr_extractor().engine
+        if self.estimator_path.is_file():
+            pipeline = self._get_pipeline()
+            pipeline.nli_verifier._ensure_loaded()
 
     def extract_page_ocr(self, image_path: Path, document_id: str) -> OCRDocumentResult:
         extractor = self._get_ocr_extractor()
