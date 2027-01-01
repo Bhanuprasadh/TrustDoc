@@ -2,16 +2,16 @@
 
 **Last Updated:** 2027-01-01  
 **Active Branch:** `main`  
-**Overall Stage:** Phase 3 / Milestone M1–M3 Cleanup Complete (Oracle Tabular Entity Classification Baselines Done; Literature Review & NLP/Layout/QA/Trustworthiness Core Pending)
+**Overall Stage:** Phase 3b Complete (Shared Evaluation & 5-Seed Baselines Done; Literature Review & NLP/Layout/QA/Trustworthiness Core Next)
 
 ## Verification Health
 
 | Check | Command | Status | Scope |
 |---|---|---|---|
-| Unit Tests | `uv run pytest -v` | Passing (146/146) | `tests/unit/` (17 files) |
+| Unit Tests | `uv run pytest -v` | Passing (157/157) | `tests/unit/` (19 files) |
 | Integration Tests | — | Not started | `tests/integration/` empty |
 | Linter | `uv run ruff check .` | Passing | Full repo |
-| Type Checker | `uv run mypy src` | Passing (0 errors) | 24 source files |
+| Type Checker | `uv run mypy src` | Passing (0 errors) | 32 source files |
 
 ## Dataset & Split Status
 
@@ -30,11 +30,10 @@
 3. NumPy MLP (`20 -> 64 -> 32 -> 4`) with numerical gradient verification (`src/trustdoc/models/numpy_nn/`).
 4. PyTorch MLP with verified NumPy parameter/gradient/SGD equivalence and optional inverse-frequency class weighting (`src/trustdoc/models/torch_nn/`).
 5. Classical baselines (`LogisticRegression`, `RandomForestClassifier`) (`src/trustdoc/models/classical/`).
-6. Post-hoc validation reliability analysis (10-bin ECE, multiclass Brier, confidence-threshold risk-coverage) via `scripts/16_analyze_reliability.py`.
+6. Shared Pydantic schemas and reusable evaluation, calibration (ECE, Brier, NLL), selective prediction (risk-coverage, AURC), plotting, and multi-seed aggregation modules (`src/trustdoc/schemas/`, `src/trustdoc/evaluation/`), plus 5-seed baseline benchmark (`scripts/22_run_multiseed_baselines.py`).
 
 ## Active Blockers & Gaps
 
 - **Literature Review Pending**: All 14 candidate papers in `research/literature_review/papers.csv` are marked `Pending review`; research novelty claim remains unverified.
-- **Evaluation Duplication**: Classification, calibration, and selective-prediction logic is duplicated across scripts instead of living in a shared `src/trustdoc/` module.
-- **Single-Seed & Shared Validation Split**: All 5 runs use seed `42` only and evaluate calibration on the same 30-document validation set used for early stopping.
+- **Shared Validation/Calibration Split**: Current validation runs evaluate calibration on the same 30-document validation set used for MLP early stopping (separate calibration fold / cross-validation needed for learned calibrators).
 - **Core TrustDoc Pipeline Unbuilt**: OCR, pretrained NLP/layout models, evidence retrieval, document QA, learned calibration, uncertainty estimation, evidence verification, and 3-way `ANSWER / REVIEW / ABSTAIN` decision logic are not yet implemented.

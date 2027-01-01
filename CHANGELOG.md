@@ -51,3 +51,11 @@
 - Implemented classical tabular baselines (`LogisticRegression` and `RandomForestClassifier`) on the identical standardized 20-feature split (`FUNSD-LOGREG-001`, `FUNSD-RF-001`).
 - Unified project status, roadmap, architecture, experiment log, research decisions, and agent instructions under `AGENTS.md` and `docs/`.
 - Resolved static typing issues (`mypy src` passing with 0 errors) alongside `ruff check .` and all 146 unit tests.
+
+## Phase 3b — Shared Evaluation Architecture & Multi-Seed Baselines
+
+- Created `src/trustdoc/schemas/` (`ClassificationMetrics`, `ReliabilityMetrics`, `SeedAggregate`, `DecisionOutcome`).
+- Extracted reusable evaluation, calibration (ECE, Brier, NLL), selective prediction (risk-coverage, AURC, matched-coverage risk), plotting, reporting, and multi-seed aggregation into `src/trustdoc/evaluation/`.
+- Refactored `scripts/15_evaluate_numpy_mlp.py`, `scripts/16_analyze_reliability.py`, and `scripts/21_train_classical_baselines.py` to use `trustdoc.evaluation`.
+- Executed 5-seed (`42, 123, 456, 789, 1024`) baseline evaluation (`scripts/22_run_multiseed_baselines.py`) across Logistic Regression, Random Forest, PyTorch MLP, and weighted PyTorch MLP.
+- Expanded unit test suite to 157 passing tests (`tests/unit/test_evaluation.py`, `tests/unit/test_schemas.py`).

@@ -1,0 +1,60 @@
+experiment_id: FUNSD-MULTISEED-BASELINES
+
+dataset:
+  name: FUNSD
+  path: data/processed/funsd
+  split_config: configs/datasets/funsd_splits.json
+
+seeds:
+  - 42
+  - 123
+  - 456
+  - 789
+  - 1024
+
+models:
+  logistic_regression:
+    max_iter: 1000
+    c: 1.0
+
+  random_forest:
+    n_estimators: 100
+    max_depth: null
+
+  torch_mlp:
+    input_dim: 20
+    hidden_dim1: 64
+    hidden_dim2: 32
+    output_dim: 4
+    epochs: 100
+    batch_size: 64
+    learning_rate: 0.01
+    initialization: numpy_transfer
+    device: cpu
+    cpu_threads: 1
+    class_weighting: none
+
+  torch_mlp_weighted:
+    input_dim: 20
+    hidden_dim1: 64
+    hidden_dim2: 32
+    output_dim: 4
+    epochs: 100
+    batch_size: 64
+    learning_rate: 0.01
+    initialization: numpy_transfer
+    device: cpu
+    cpu_threads: 1
+    class_weighting: balanced
+
+evaluation:
+  calibration_bins: 10
+  high_conf_threshold: 0.9
+  target_coverages:
+    - 0.5
+    - 0.7
+    - 0.8
+    - 0.9
+
+output:
+  directory: artifacts/experiments/FUNSD-MULTISEED-BASELINES

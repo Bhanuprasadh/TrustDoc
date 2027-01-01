@@ -22,3 +22,19 @@ All experiments below use the same document-level FUNSD split (`119` train / `30
 3. **Class-Weighting Trade-Off (`FUNSD-TORCH-MLP-WEIGHTED-001`)**: Inverse-frequency weighting increased macro recall (`0.5863` → `0.6212`) and Header recall (`0.3113` → `0.5283`), but reduced Header precision (`0.7174` → `0.3810`), overall macro F1 (`0.6223` → `0.6066`), and worsened calibration (`ECE`: `0.0305` → `0.0578`).
 4. **High-Confidence Errors**: Even the best-calibrated baseline (`FUNSD-NUMPY-MLP-001`, ECE `0.0293`) produced `25` incorrect predictions with confidence `>= 0.90` out of `250` high-confidence predictions (`10.0%` error rate), motivating evidence verification and dedicated calibration/selective prediction.
 5. **Methodological Limitations**: Single random seed (`42`), oracle inputs, and shared validation split for both checkpoint selection and reliability evaluation.
+
+## Multi-Seed Baseline Suite (5 Seeds: 42, 123, 456, 789, 1024)
+
+Configuration: [multiseed_baselines.yaml](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/configs/experiments/multiseed_baselines.yaml) (`N = 1,517` validation entities, mean ± std across 5 seeds).
+
+| Model | Val Acc | Macro F1 | ECE (10 bins) | Brier | NLL | AURC | Risk @ 50% Cov | Risk @ 80% Cov | High-Conf Errors (>=0.9) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Logistic Regression | 0.6823 ± 0.0000 | 0.5053 ± 0.0000 | 0.0649 ± 0.0000 | 0.4504 ± 0.0000 | 0.8088 ± 0.0000 | 0.2080 ± 0.0000 | 0.2071 ± 0.0000 | 0.2558 ± 0.0000 | 20.0 ± 0.0 |
+| Random Forest (100 trees) | **0.7384 ± 0.0042** | **0.6265 ± 0.0067** | **0.0383 ± 0.0046** | **0.3713 ± 0.0021** | 0.8543 ± 0.0744 | **0.1310 ± 0.0022** | **0.1153 ± 0.0042** | **0.1948 ± 0.0043** | 29.4 ± 1.9 |
+| PyTorch MLP (`20-64-32-4`) | 0.7192 ± 0.0045 | 0.6122 ± 0.0104 | 0.0431 ± 0.0086 | 0.4130 ± 0.0045 | **0.7503 ± 0.0114** | 0.1703 ± 0.0033 | 0.1696 ± 0.0078 | 0.2345 ± 0.0031 | 37.2 ± 6.6 |
+| PyTorch MLP (balanced) | 0.6659 ± 0.0137 | 0.5952 ± 0.0125 | 0.0666 ± 0.0131 | 0.4712 ± 0.0150 | 0.8529 ± 0.0247 | 0.2069 ± 0.0118 | 0.2101 ± 0.0186 | 0.2890 ± 0.0156 | **19.2 ± 4.5** |
+
+### Multi-Seed Insights
+
+- **Seed 42 Optimism**: Seed `42` gave `torch_mlp` `0.6223` Macro F1 and `0.0305` ECE, whereas the 5-seed mean is `0.6122 ± 0.0104` Macro F1 and `0.0431 ± 0.0086` ECE, demonstrating why multi-seed reporting is mandatory.
+- **Calibration vs Selective Ranking**: Although `torch_mlp` achieves lower NLL (`0.7503 ± 0.0114`), Random Forest achieves a much lower AURC (`0.1310 ± 0.0022` vs `0.1703 ± 0.0033`) and lower selective risk at 50% (`0.1153` vs `0.1696`) and 80% coverage (`0.1948` vs `0.2345`).
