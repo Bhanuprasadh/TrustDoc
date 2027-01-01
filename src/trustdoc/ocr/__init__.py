@@ -14,18 +14,30 @@ from trustdoc.ocr.engine import (
     sort_reading_order,
     summarize_ocr_confidence,
 )
+from trustdoc.ocr.reconstruction import (
+    build_conversational_reply,
+    extract_key_value_pairs,
+    heal_ocr_text,
+    is_summary_intent,
+    reconstruct_ocr_document,
+)
 
 __all__ = [
     "RapidOCRExtractor",
     "box_intersection_area",
     "box_iou",
     "box_overlap_over_first",
+    "build_conversational_reply",
     "evaluate_ocr_against_funsd",
+    "extract_key_value_pairs",
+    "heal_ocr_text",
+    "is_summary_intent",
     "levenshtein_distance",
     "match_ocr_lines_to_box",
     "normalize_text",
     "normalized_levenshtein_similarity",
     "quad_to_bbox",
+    "reconstruct_ocr_document",
     "sort_reading_order",
     "summarize_ocr_confidence",
 ]

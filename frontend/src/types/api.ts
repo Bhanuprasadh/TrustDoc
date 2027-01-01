@@ -105,6 +105,7 @@ export interface QAResponse {
   page_number: number
   question: string
   predicted_answer: string
+  conversational_reply?: string
   raw_confidence: number
   reliability_score: number
   decision: DecisionOutcome

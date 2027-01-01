@@ -82,6 +82,7 @@ class QAResponse(BaseModel):
     page_number: int = Field(ge=1)
     question: str
     predicted_answer: str
+    conversational_reply: str = ""
     raw_confidence: float = Field(ge=0.0, le=1.0)
     reliability_score: float = Field(ge=0.0, le=1.0)
     decision: DecisionOutcome

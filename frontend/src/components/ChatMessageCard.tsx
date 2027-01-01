@@ -1,5 +1,4 @@
 import {
-  AlertTriangle,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -20,6 +19,30 @@ interface ChatMessageCardProps {
   onInspectEvidence: (item: QAResponse) => void
 }
 
+const REASON_LABELS: Record<string, string> = {
+  empty_model_output: 'No Answer Span Found',
+  weak_question_grounding: 'Weak Question Word Match',
+  weak_answer_region_match: 'Weak Answer Region Match',
+  poor_spatial_proximity: 'Low Spatial Proximity Between Question and Answer',
+  weak_nli_evidence_support: 'Insufficient Evidence Entailment Support',
+  degraded_ocr_quality: 'Low Text Recognition Confidence',
+  low_image_sharpness: 'Low Document Image Sharpness',
+}
+
+function renderFormattedReply(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g)
+  return parts.map((part, index) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return (
+        <strong key={index} className="font-semibold text-neutral-950">
+          {part.slice(2, -2)}
+        </strong>
+      )
+    }
+    return <React.Fragment key={index}>{part}</React.Fragment>
+  })
+}
+
 export function ChatMessageCard({
   item,
   isSelected,
@@ -33,6 +56,13 @@ export function ChatMessageCard({
       : item.decision === 'REVIEW'
         ? 'review'
         : 'abstain'
+
+  const replyText =
+    item.conversational_reply && item.conversational_reply.trim().length > 0
+      ? item.conversational_reply
+      : item.decision === 'ABSTAIN'
+        ? `I cannot reliably answer this question from the document. Available page evidence does not sufficiently support a grounded response (calibrated reliability: ${formatPercent(item.reliability_score, 1)}).`
+        : `Based on the document, the answer is **${item.predicted_answer}**.`
 
   return (
     <div className="space-y-3">
@@ -65,7 +95,7 @@ export function ChatMessageCard({
                   ? 'Verified Answer'
                   : item.decision === 'REVIEW'
                     ? 'Needs Human Verification'
-                    : 'Abstained'}
+                    : 'Abstained for Safety'}
               </Badge>
 
               <span className="font-mono text-xs text-neutral-600">
@@ -79,70 +109,48 @@ export function ChatMessageCard({
               className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1 text-xs font-medium text-emerald-900 transition-colors hover:bg-emerald-100/80"
             >
               <Crosshair className="h-3.5 w-3.5" />
-              Inspect Evidence
+              Inspect Highlighted Evidence
             </button>
           </div>
 
-          <div className="mt-3 text-sm leading-relaxed text-neutral-900">
-            {item.decision === 'ABSTAIN' ? (
-              <p className="text-neutral-700">
-                I cannot reliably answer this question from the document. Available page evidence
-                does not sufficiently support a grounded response (calibrated reliability{' '}
-                <span className="font-mono font-medium">
-                  {formatPercent(item.reliability_score, 1)}
-                </span>{' '}
-                &lt; threshold{' '}
-                <span className="font-mono">{item.tau_low.toFixed(2)}</span>).
-              </p>
-            ) : (
-              <div>
-                <p className="text-[15px] font-medium text-neutral-950">
-                  {item.predicted_answer}
-                </p>
-                {item.decision === 'REVIEW' && (
-                  <p className="mt-1 inline-flex items-center gap-1 text-xs text-amber-800">
-                    <AlertTriangle className="h-3.5 w-3.5" />
-                    Moderate uncertainty — verify highlighted source region before relying on this
-                    value.
-                  </p>
-                )}
-              </div>
-            )}
+          <div className="mt-3 text-sm leading-relaxed text-neutral-800">
+            <p>{renderFormattedReply(replyText)}</p>
           </div>
 
           {item.evidence_premise && (
             <div className="mt-3 rounded-lg border border-neutral-100 bg-neutral-50 px-3 py-2 text-xs text-neutral-600">
-              <span className="font-medium text-neutral-700">Evidence snippet: </span>
+              <span className="font-medium text-neutral-700">Supporting Source Context: </span>
               <span className="font-mono text-[11px]">{item.evidence_premise}</span>
             </div>
           )}
 
-          {/* Honest Trust & Calibration Metadata Strip */}
+          {/* Complete-Word Trust & Calibration Footer */}
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5 text-xs text-neutral-600">
             <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
-              <span title="Calibrated multi-signal probability that extracted answer is answerable & valid">
+              <span title="Calibrated multi-signal probability that the extracted answer is answerable and valid">
                 Calibrated Reliability:{' '}
                 <strong className="text-neutral-900">
                   {formatPercent(item.reliability_score, 1)}
                 </strong>
               </span>
               <span className="text-neutral-300">|</span>
-              <span title="Uncalibrated extractive QA softmax score (not reliability)">
-                Raw QA Softmax: {formatPercent(item.raw_confidence, 1)}
+              <span title="Uncalibrated extraction model probability before verification">
+                Uncalibrated Model Confidence: {formatPercent(item.raw_confidence, 1)}
               </span>
               {item.reasons.length === 0 ? (
                 <>
                   <span className="text-neutral-300">|</span>
                   <span className="inline-flex items-center gap-1 font-sans text-emerald-700">
                     <CheckCircle2 className="h-3 w-3" />
-                    Evidence aligned
+                    Evidence Aligned
                   </span>
                 </>
               ) : (
                 <>
                   <span className="text-neutral-300">|</span>
                   <span className="font-sans text-neutral-500">
-                    Flags: {item.reasons.join(', ')}
+                    Verification Notes:{' '}
+                    {item.reasons.map((r) => REASON_LABELS[r] ?? r).join(', ')}
                   </span>
                 </>
               )}
@@ -155,27 +163,47 @@ export function ChatMessageCard({
             >
               {showSignals ? (
                 <>
-                  Hide signals <ChevronUp className="h-3.5 w-3.5" />
+                  Hide verification details <ChevronUp className="h-3.5 w-3.5" />
                 </>
               ) : (
                 <>
-                  Verification details <ChevronDown className="h-3.5 w-3.5" />
+                  Show verification details <ChevronDown className="h-3.5 w-3.5" />
                 </>
               )}
             </button>
           </div>
 
           {showSignals && (
-            <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-lg border border-neutral-100 bg-neutral-50/70 p-3 font-mono text-[11px] text-neutral-700 sm:grid-cols-3">
-              <div>Q Coverage: {formatMetric(item.signals.question_token_coverage, 2)}</div>
-              <div>Q Char Sim: {formatMetric(item.signals.question_char_similarity, 2)}</div>
-              <div>Ans Match: {formatMetric(item.signals.answer_region_match, 2)}</div>
-              <div>Spatial Prox: {formatMetric(item.signals.qa_spatial_proximity, 2)}</div>
-              <div>NLI Entail: {formatMetric(item.signals.nli_entailment, 2)}</div>
-              <div>NLI Margin: {formatMetric(item.signals.nli_support_margin, 2)}</div>
-              <div>OCR Conf: {formatMetric(item.signals.mean_ocr_confidence, 2)}</div>
-              <div>Sharpness: {formatMetric(item.signals.normalized_sharpness, 2)}</div>
-              <div>Latency: {item.stage_latencies_ms.total_ms?.toFixed(0) ?? '0'} ms</div>
+            <div className="mt-3 grid grid-cols-1 gap-x-4 gap-y-1.5 rounded-lg border border-neutral-100 bg-neutral-50/70 p-3 font-mono text-[11px] text-neutral-700 sm:grid-cols-2">
+              <div>
+                Question Word Coverage: {formatMetric(item.signals.question_token_coverage, 2)}
+              </div>
+              <div>
+                Question Spelling Similarity:{' '}
+                {formatMetric(item.signals.question_char_similarity, 2)}
+              </div>
+              <div>
+                Answer Region Match: {formatMetric(item.signals.answer_region_match, 2)}
+              </div>
+              <div>
+                Spatial Proximity Score: {formatMetric(item.signals.qa_spatial_proximity, 2)}
+              </div>
+              <div>
+                Evidence Entailment Probability: {formatMetric(item.signals.nli_entailment, 2)}
+              </div>
+              <div>
+                Evidence Support Score: {formatMetric(item.signals.nli_support_margin, 2)}
+              </div>
+              <div>
+                Text Recognition Confidence: {formatMetric(item.signals.mean_ocr_confidence, 2)}
+              </div>
+              <div>
+                Normalized Image Sharpness: {formatMetric(item.signals.normalized_sharpness, 2)}
+              </div>
+              <div>
+                Total Processing Time:{' '}
+                {item.stage_latencies_ms.total_ms?.toFixed(0) ?? '0'} milliseconds
+              </div>
             </div>
           )}
         </div>

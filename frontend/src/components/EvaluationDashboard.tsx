@@ -23,6 +23,14 @@ interface EvaluationDashboardProps {
   loading: boolean
 }
 
+const METHOD_NAMES: Record<string, string> = {
+  '1_base_confidence': 'Uncalibrated Extraction Confidence Baseline',
+  '2_temperature_scaling': 'Post-Hoc Temperature Scaling Baseline',
+  '3_confidence_calibrator_only': 'Confidence-Only Error Calibrator Baseline',
+  '4_verification_signals_only': 'Verification Signals Only Baseline',
+  '5_trustdoc_multi_signal': 'TrustDoc Multi-Signal Reliability Estimator',
+}
+
 function asNumber(val: unknown): number | null {
   return typeof val === 'number' && Number.isFinite(val) ? val : null
 }
@@ -69,7 +77,7 @@ export function EvaluationDashboard({ overview, loading }: EvaluationDashboardPr
   }))
 
   const entityBarData = overview.entity_held_out_test.map((r) => ({
-    name: asString(r.model_key),
+    name: asString(r.model),
     macroF1: asNumber(r.macro_f1) ?? 0,
     rawEce: asNumber(r.raw_ece_10_bins) ?? 0,
     scaledEce: asNumber(r.temp_scaled_ece_10_bins) ?? asNumber(r.raw_ece_10_bins) ?? 0,
@@ -95,34 +103,34 @@ export function EvaluationDashboard({ overview, loading }: EvaluationDashboardPr
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200 pb-4">
         <div>
           <h2 className="text-lg font-semibold tracking-tight text-neutral-900">
-            Research Lab &amp; Model Evaluation
+            Research Laboratory &amp; Model Evaluation
           </h2>
           <p className="text-xs text-neutral-500">
-            Measured metrics loaded from executed artifacts ({overview.generated_from})
+            Experimental benchmark metrics loaded from saved evaluation files ({overview.generated_from})
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Tabs value={splitTrack} onValueChange={(v) => setSplitTrack(v as 'test' | 'validation')}>
             <TabsList>
-              <TabsTrigger value="test">Held-Out Test (50 docs / 898 QA)</TabsTrigger>
-              <TabsTrigger value="validation">Validation (30 docs / 651 QA)</TabsTrigger>
+              <TabsTrigger value="test">Held-Out Test Set (50 Documents, 898 Questions)</TabsTrigger>
+              <TabsTrigger value="validation">Validation Set (30 Documents, 651 Questions)</TabsTrigger>
             </TabsList>
           </Tabs>
           <Tabs value={qaSource} onValueChange={(v) => setQaSource(v as 'rapidocr' | 'oracle')}>
             <TabsList>
-              <TabsTrigger value="rapidocr">RapidOCR</TabsTrigger>
-              <TabsTrigger value="oracle">Oracle Inputs</TabsTrigger>
+              <TabsTrigger value="rapidocr">Automated Text Recognition</TabsTrigger>
+              <TabsTrigger value="oracle">Ground-Truth Annotations</TabsTrigger>
             </TabsList>
           </Tabs>
         </div>
       </div>
 
-      {/* KPI Summary */}
+      {/* Key Metric Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardContent className="p-4">
-            <p className="text-xs text-neutral-500">Reliability ECE (10-bin)</p>
+            <p className="text-xs text-neutral-500">Expected Calibration Error (10 Bins)</p>
             <div className="mt-1 flex items-baseline gap-2">
               <span className="font-mono text-2xl font-semibold text-emerald-700">
                 {formatMetric(asNumber(trustRow?.reliability_ece), 4)}
@@ -131,28 +139,32 @@ export function EvaluationDashboard({ overview, loading }: EvaluationDashboardPr
                 {formatMetric(asNumber(baseRow?.reliability_ece), 4)}
               </span>
             </div>
-            <p className="mt-1 text-[11px] text-neutral-500">Calibrated vs raw QA softmax</p>
+            <p className="mt-1 text-[11px] text-neutral-500">
+              TrustDoc calibrated score compared with raw baseline
+            </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardContent className="p-4">
-            <p className="text-xs text-neutral-500">Unanswerable AUROC</p>
+            <p className="text-xs text-neutral-500">Unanswerable Detection Area Under ROC</p>
             <div className="mt-1 flex items-baseline gap-2">
               <span className="font-mono text-2xl font-semibold text-neutral-900">
                 {formatMetric(asNumber(trustRow?.answerable_detection_auroc), 4)}
               </span>
               <span className="font-mono text-xs text-neutral-400">
-                base {formatMetric(asNumber(baseRow?.answerable_detection_auroc), 3)}
+                Baseline: {formatMetric(asNumber(baseRow?.answerable_detection_auroc), 3)}
               </span>
             </div>
-            <p className="mt-1 text-[11px] text-neutral-500">Unsupported query discrimination</p>
+            <p className="mt-1 text-[11px] text-neutral-500">
+              Separation between answerable and unanswerable queries
+            </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardContent className="p-4">
-            <p className="text-xs text-neutral-500">Unsupported @ 50% Cov</p>
+            <p className="text-xs text-neutral-500">Unsupported Answers at 50% Coverage</p>
             <div className="mt-1 flex items-baseline gap-2">
               <span className="font-mono text-2xl font-semibold text-emerald-700">
                 {formatPercent(asNumber(trustRow?.unsupported_at_cov_50), 2)}
@@ -161,22 +173,24 @@ export function EvaluationDashboard({ overview, loading }: EvaluationDashboardPr
                 {formatPercent(asNumber(baseRow?.unsupported_at_cov_50), 2)}
               </span>
             </div>
-            <p className="mt-1 text-[11px] text-neutral-500">Hallucination rate reduction</p>
+            <p className="mt-1 text-[11px] text-neutral-500">
+              Reduction in hallucinated answers on unanswerable prompts
+            </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardContent className="p-4">
-            <p className="text-xs text-neutral-500">Selective AURC</p>
+            <p className="text-xs text-neutral-500">Area Under Risk-Coverage Curve</p>
             <div className="mt-1 flex items-baseline gap-2">
               <span className="font-mono text-2xl font-semibold text-neutral-900">
                 {formatMetric(asNumber(trustRow?.selective_aurc), 4)}
               </span>
               <span className="font-mono text-xs text-neutral-400">
-                base {formatMetric(asNumber(baseRow?.selective_aurc), 4)}
+                Baseline: {formatMetric(asNumber(baseRow?.selective_aurc), 4)}
               </span>
             </div>
-            <p className="mt-1 text-[11px] text-neutral-500">Area under Risk-Coverage curve</p>
+            <p className="mt-1 text-[11px] text-neutral-500">Lower values indicate safer ranking</p>
           </CardContent>
         </Card>
       </div>
@@ -186,7 +200,8 @@ export function EvaluationDashboard({ overview, loading }: EvaluationDashboardPr
         <Card>
           <CardHeader>
             <CardTitle>
-              Held-Out Test Risk-Coverage ({qaSource === 'rapidocr' ? 'RapidOCR' : 'Oracle'})
+              Held-Out Test Risk-Coverage Curve (
+              {qaSource === 'rapidocr' ? 'Automated Text Recognition' : 'Ground-Truth Annotations'})
             </CardTitle>
           </CardHeader>
           <CardContent className="h-72 pt-4">
@@ -200,7 +215,7 @@ export function EvaluationDashboard({ overview, loading }: EvaluationDashboardPr
                 <Line
                   type="monotone"
                   dataKey="baseRisk"
-                  name="Base Conf (Risk)"
+                  name="Uncalibrated Confidence Risk"
                   stroke="#9ca3af"
                   strokeDasharray="4 4"
                   dot={false}
@@ -209,7 +224,7 @@ export function EvaluationDashboard({ overview, loading }: EvaluationDashboardPr
                 <Line
                   type="monotone"
                   dataKey="trustdocRisk"
-                  name="TrustDoc (Risk)"
+                  name="TrustDoc Selective Risk"
                   stroke="#111827"
                   dot={false}
                   strokeWidth={2}
@@ -217,7 +232,7 @@ export function EvaluationDashboard({ overview, loading }: EvaluationDashboardPr
                 <Line
                   type="monotone"
                   dataKey="trustdocUnsupp"
-                  name="TrustDoc (Unsupported)"
+                  name="TrustDoc Unsupported Rate"
                   stroke="#16a34a"
                   dot={false}
                   strokeWidth={2}
@@ -239,20 +254,30 @@ export function EvaluationDashboard({ overview, loading }: EvaluationDashboardPr
                 <YAxis domain={[0, 1]} tick={{ fontSize: 11, fill: '#4b5563' }} />
                 <Tooltip />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Bar dataKey="macroF1" name="Macro F1" fill="#16a34a" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="rawEce" name="Raw ECE" fill="#d1d5db" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="scaledEce" name="Temp-Scaled ECE" fill="#374151" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="macroF1" name="Macro F1 Score" fill="#16a34a" radius={[4, 4, 0, 0]} />
+                <Bar
+                  dataKey="rawEce"
+                  name="Uncalibrated Error"
+                  fill="#d1d5db"
+                  radius={[4, 4, 0, 0]}
+                />
+                <Bar
+                  dataKey="scaledEce"
+                  name="Temperature-Scaled Error"
+                  fill="#374151"
+                  radius={[4, 4, 0, 0]}
+                />
               </BarChart>
             </ResponsiveContainer>
           </CardContent>
         </Card>
       </div>
 
-      {/* 3-Way Triage + Method Table */}
+      {/* 3-Way Decision Breakdown + Comparison Table */}
       <div className="grid gap-6 lg:grid-cols-3">
         <Card>
           <CardHeader>
-            <CardTitle>3-Way Policy Triage (Held-Out Test)</CardTitle>
+            <CardTitle>Three-Way Decision Breakdown (Held-Out Test)</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2.5">
             {(['ANSWER', 'REVIEW', 'ABSTAIN'] as const).map((tier) => {
@@ -268,18 +293,22 @@ export function EvaluationDashboard({ overview, loading }: EvaluationDashboardPr
                         tier === 'ANSWER' ? 'answer' : tier === 'REVIEW' ? 'review' : 'abstain'
                       }
                     >
-                      {tier}
+                      {tier === 'ANSWER'
+                        ? 'Verified Answer'
+                        : tier === 'REVIEW'
+                          ? 'Human Review'
+                          : 'Abstained'}
                     </Badge>
                     <p className="mt-1 font-mono text-xs text-neutral-600">
-                      {row.count ?? 0} ({formatPercent(row.fraction, 1)})
+                      {row.count ?? 0} questions ({formatPercent(row.fraction, 1)})
                     </p>
                   </div>
                   <div className="text-right font-mono text-xs">
                     <p className="font-semibold text-neutral-900">
-                      Prec {formatPercent(row.valid_answer_precision, 1)}
+                      Valid Precision: {formatPercent(row.valid_answer_precision, 1)}
                     </p>
                     <p className="text-[11px] text-neutral-500">
-                      Unans {formatPercent(row.unanswerable_fraction_in_bucket, 2)}
+                      Unanswerable Share: {formatPercent(row.unanswerable_fraction_in_bucket, 2)}
                     </p>
                   </div>
                 </div>
@@ -297,41 +326,62 @@ export function EvaluationDashboard({ overview, loading }: EvaluationDashboardPr
               <thead className="border-b border-neutral-200 bg-neutral-50 text-[11px] text-neutral-500">
                 <tr>
                   <th className="px-4 py-2.5 font-medium">Method</th>
-                  <th className="px-3 py-2.5 text-right font-medium">ECE</th>
-                  <th className="px-3 py-2.5 text-right font-medium">Brier</th>
-                  <th className="px-3 py-2.5 text-right font-medium">AURC</th>
-                  <th className="px-3 py-2.5 text-right font-medium">AUROC</th>
-                  <th className="px-3 py-2.5 text-right font-medium">Unsup@50%</th>
+                  <th className="px-3 py-2.5 text-right font-medium">Calibration Error</th>
+                  <th className="px-3 py-2.5 text-right font-medium">Brier Score</th>
+                  <th className="px-3 py-2.5 text-right font-medium">Risk-Coverage Area</th>
+                  <th className="px-3 py-2.5 text-right font-medium">Detection Area Under ROC</th>
+                  <th className="px-3 py-2.5 text-right font-medium">
+                    Unsupported Rate at 50% Coverage
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-100 font-mono">
-                {selectiveRows.map((row) => (
-                  <tr
-                    key={asString(row.method)}
-                    className={
-                      row.method === '5_trustdoc_multi_signal' ? 'bg-emerald-50/60 font-medium' : ''
-                    }
-                  >
-                    <td className="px-4 py-2 font-sans text-neutral-800">{asString(row.method)}</td>
-                    <td className="px-3 py-2 text-right">{formatMetric(asNumber(row.reliability_ece), 4)}</td>
-                    <td className="px-3 py-2 text-right">{formatMetric(asNumber(row.reliability_brier), 4)}</td>
-                    <td className="px-3 py-2 text-right">{formatMetric(asNumber(row.selective_aurc), 4)}</td>
-                    <td className="px-3 py-2 text-right">{formatMetric(asNumber(row.answerable_detection_auroc), 4)}</td>
-                    <td className="px-3 py-2 text-right">{formatPercent(asNumber(row.unsupported_at_cov_50), 2)}</td>
-                  </tr>
-                ))}
+                {selectiveRows.map((row) => {
+                  const key = asString(row.method)
+                  return (
+                    <tr
+                      key={key}
+                      className={
+                        key === '5_trustdoc_multi_signal' ? 'bg-emerald-50/60 font-medium' : ''
+                      }
+                    >
+                      <td className="px-4 py-2 font-sans text-neutral-800">
+                        {METHOD_NAMES[key] ?? key}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        {formatMetric(asNumber(row.reliability_ece), 4)}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        {formatMetric(asNumber(row.reliability_brier), 4)}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        {formatMetric(asNumber(row.selective_aurc), 4)}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        {formatMetric(asNumber(row.answerable_detection_auroc), 4)}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        {formatPercent(asNumber(row.unsupported_at_cov_50), 2)}
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </CardContent>
         </Card>
       </div>
 
-      {/* Tabs: Entities, LoRA/Degradation, Error Cases */}
+      {/* Tabs: Entities, LoRA/Degradation, Error Analysis */}
       <Tabs defaultValue="entities" className="space-y-4">
         <TabsList>
-          <TabsTrigger value="entities">Entity Modalities ({splitTrack})</TabsTrigger>
-          <TabsTrigger value="lora">LoRA &amp; Scan Degradation</TabsTrigger>
-          <TabsTrigger value="errors">Held-Out Error Analysis</TabsTrigger>
+          <TabsTrigger value="entities">
+            Entity Classification Modalities ({splitTrack === 'test' ? 'Held-Out Test' : 'Validation'})
+          </TabsTrigger>
+          <TabsTrigger value="lora">
+            Low-Rank Adaptation &amp; Scan Degradation
+          </TabsTrigger>
+          <TabsTrigger value="errors">Held-Out Test Error Case Studies</TabsTrigger>
         </TabsList>
 
         <TabsContent value="entities">
@@ -340,11 +390,15 @@ export function EvaluationDashboard({ overview, loading }: EvaluationDashboardPr
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-neutral-200 bg-neutral-50 text-[11px] text-neutral-500">
                   <tr>
-                    <th className="px-4 py-2.5 font-medium">Model</th>
+                    <th className="px-4 py-2.5 font-medium">Model Architecture</th>
                     <th className="px-3 py-2.5 text-right font-medium">Accuracy</th>
-                    <th className="px-3 py-2.5 text-right font-medium">Macro F1</th>
-                    <th className="px-3 py-2.5 text-right font-medium">ECE</th>
-                    <th className="px-3 py-2.5 text-right font-medium">AURC</th>
+                    <th className="px-3 py-2.5 text-right font-medium">Macro F1 Score</th>
+                    <th className="px-3 py-2.5 text-right font-medium">
+                      Expected Calibration Error
+                    </th>
+                    <th className="px-3 py-2.5 text-right font-medium">
+                      Area Under Risk-Coverage Curve
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100 font-mono">
@@ -375,17 +429,17 @@ export function EvaluationDashboard({ overview, loading }: EvaluationDashboardPr
         <TabsContent value="lora" className="grid gap-6 lg:grid-cols-2">
           <Card>
             <CardHeader>
-              <CardTitle>Parameter-Efficient LoRA (r=8)</CardTitle>
+              <CardTitle>Parameter-Efficient Low-Rank Adaptation (Rank 8)</CardTitle>
             </CardHeader>
             <CardContent className="overflow-x-auto p-0">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-neutral-200 bg-neutral-50 text-[11px] text-neutral-500">
                   <tr>
-                    <th className="px-4 py-2 font-medium">Backbone</th>
-                    <th className="px-3 py-2 text-right font-medium">Trainable %</th>
-                    <th className="px-3 py-2 text-right font-medium">Macro F1</th>
-                    <th className="px-3 py-2 text-right font-medium">ECE</th>
-                    <th className="px-3 py-2 text-right font-medium">Merged Diff</th>
+                    <th className="px-4 py-2 font-medium">Backbone Model</th>
+                    <th className="px-3 py-2 text-right font-medium">Trainable Percentage</th>
+                    <th className="px-3 py-2 text-right font-medium">Macro F1 Score</th>
+                    <th className="px-3 py-2 text-right font-medium">Calibration Error</th>
+                    <th className="px-3 py-2 text-right font-medium">Weight Merge Difference</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100 font-mono">
@@ -405,17 +459,17 @@ export function EvaluationDashboard({ overview, loading }: EvaluationDashboardPr
 
           <Card>
             <CardHeader>
-              <CardTitle>Synthetic Scan Degradation Stress Test</CardTitle>
+              <CardTitle>Synthetic Scan Degradation Benchmark (10 Documents)</CardTitle>
             </CardHeader>
             <CardContent className="overflow-x-auto p-0">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-neutral-200 bg-neutral-50 text-[11px] text-neutral-500">
                   <tr>
-                    <th className="px-4 py-2 font-medium">Condition</th>
-                    <th className="px-3 py-2 text-right font-medium">OCR Conf</th>
-                    <th className="px-3 py-2 text-right font-medium">Macro F1</th>
-                    <th className="px-3 py-2 text-right font-medium">ECE</th>
-                    <th className="px-3 py-2 text-right font-medium">AURC</th>
+                    <th className="px-4 py-2 font-medium">Degradation Condition</th>
+                    <th className="px-3 py-2 text-right font-medium">Recognition Confidence</th>
+                    <th className="px-3 py-2 text-right font-medium">Macro F1 Score</th>
+                    <th className="px-3 py-2 text-right font-medium">Calibration Error</th>
+                    <th className="px-3 py-2 text-right font-medium">Risk-Coverage Area</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100 font-mono">
@@ -438,7 +492,7 @@ export function EvaluationDashboard({ overview, loading }: EvaluationDashboardPr
           <Card>
             <CardHeader>
               <CardTitle>
-                Caught High-Confidence Hallucinations ({asString(errorQa.caught_high_conf_hallucinations_count)})
+                Caught High-Confidence Hallucinations ({asString(errorQa.caught_high_conf_hallucinations_count)} cases)
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2.5">
@@ -446,14 +500,14 @@ export function EvaluationDashboard({ overview, loading }: EvaluationDashboardPr
                 <div key={idx} className="rounded-lg border border-neutral-200 bg-neutral-50/70 p-3 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-[11px] font-medium text-neutral-700">
-                      {asString(ex.example_id)}
+                      Document {asString(ex.document_id)}
                     </span>
-                    <Badge variant="abstain">{asString(ex.decision)}</Badge>
+                    <Badge variant="abstain">Abstained</Badge>
                   </div>
                   <p className="mt-1 font-medium text-neutral-900">{asString(ex.question)}</p>
                   <p className="mt-0.5 font-mono text-[11px] text-neutral-600">
-                    Raw: &ldquo;{asString(ex.predicted_answer)}&rdquo; (Raw{' '}
-                    {formatPercent(asNumber(ex.raw_confidence), 1)} → Rel{' '}
+                    Rejected Candidate: &ldquo;{asString(ex.predicted_answer)}&rdquo; (Uncalibrated Confidence{' '}
+                    {formatPercent(asNumber(ex.raw_confidence), 1)} → Calibrated Reliability{' '}
                     {formatPercent(asNumber(ex.reliability_score), 1)})
                   </p>
                 </div>
@@ -464,7 +518,7 @@ export function EvaluationDashboard({ overview, loading }: EvaluationDashboardPr
           <Card>
             <CardHeader>
               <CardTitle>
-                False Abstentions on Answerable ({asString(errorQa.false_abstentions_on_correct_answerable_count)})
+                False Abstentions on Answerable Queries ({asString(errorQa.false_abstentions_on_correct_answerable_count)} cases)
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2.5">
@@ -472,14 +526,16 @@ export function EvaluationDashboard({ overview, loading }: EvaluationDashboardPr
                 <div key={idx} className="rounded-lg border border-neutral-200 bg-neutral-50/70 p-3 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-[11px] font-medium text-neutral-700">
-                      {asString(ex.example_id)}
+                      Document {asString(ex.document_id)}
                     </span>
-                    <Badge variant="review">ANLS {formatMetric(asNumber(ex.anls), 2)}</Badge>
+                    <Badge variant="review">
+                      String Similarity: {formatMetric(asNumber(ex.anls), 2)}
+                    </Badge>
                   </div>
                   <p className="mt-1 font-medium text-neutral-900">{asString(ex.question)}</p>
                   <p className="mt-0.5 font-mono text-[11px] text-neutral-600">
-                    Predicted: &ldquo;{asString(ex.predicted_answer)}&rdquo; · Rel{' '}
-                    {formatPercent(asNumber(ex.reliability_score), 1)} · NLI{' '}
+                    Extracted Candidate: &ldquo;{asString(ex.predicted_answer)}&rdquo; · Calibrated
+                    Reliability {formatPercent(asNumber(ex.reliability_score), 1)} · Evidence Support{' '}
                     {formatMetric(asNumber(ex.nli_support_margin), 2)}
                   </p>
                 </div>

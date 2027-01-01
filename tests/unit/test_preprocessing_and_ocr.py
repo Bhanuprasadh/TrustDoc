@@ -9,9 +9,11 @@ from trustdoc.ocr import (
     RapidOCRExtractor,
     box_iou,
     evaluate_ocr_against_funsd,
+    heal_ocr_text,
     levenshtein_distance,
     normalized_levenshtein_similarity,
     quad_to_bbox,
+    reconstruct_ocr_document,
     sort_reading_order,
     summarize_ocr_confidence,
 )
@@ -20,7 +22,12 @@ from trustdoc.preprocessing import (
     compute_image_quality,
     load_grayscale_image,
 )
-from trustdoc.schemas import BoundingBox, OCRLine
+from trustdoc.schemas import (
+    BoundingBox,
+    DocumentQualityMetrics,
+    OCRDocumentResult,
+    OCRLine,
+)
 
 
 def test_bounding_box_validation_and_geometry():
@@ -137,3 +144,36 @@ def test_ocr_alignment_and_levenshtein(tmp_path):
     assert metrics["matched_entities"] == 1
     assert metrics["entity_detection_recall"] == pytest.approx(0.5)
     assert metrics["exact_match_rate"] == pytest.approx(0.5)
+
+
+def test_heal_ocr_text_and_reconstruct_fragments():
+    assert heal_ocr_text("12/ 10/ 96") == "12/10/96"
+    assert heal_ocr_text("917- 663- 5593") == "917-663-5593"
+    assert heal_ocr_text("FAX NOv :") == "FAX NO.:"
+
+    doc = OCRDocumentResult(
+        document_id="frag",
+        width=500,
+        height=300,
+        lines=[
+            OCRLine(text="917-", box=BoundingBox(x1=20, y1=40, x2=60, y2=60), confidence=0.80),
+            OCRLine(text="663-5593", box=BoundingBox(x1=68, y1=41, x2=150, y2=61), confidence=0.90),
+        ],
+        quality=DocumentQualityMetrics(
+            width=500,
+            height=300,
+            laplacian_variance=2000.0,
+            mean_intensity=240.0,
+            contrast_std=30.0,
+            foreground_ratio=0.05,
+            ocr_line_count=2,
+            mean_ocr_confidence=0.85,
+            min_ocr_confidence=0.80,
+            low_conf_ratio=0.0,
+        ),
+        runtime_seconds=0.1,
+    )
+    reconstructed = reconstruct_ocr_document(doc)
+    assert len(reconstructed.lines) == 1
+    assert reconstructed.lines[0].text == "917-663-5593"
+    assert reconstructed.lines[0].box.x1 == 20 and reconstructed.lines[0].box.x2 == 150

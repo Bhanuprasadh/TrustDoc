@@ -339,12 +339,14 @@ class DocumentService:
             ocr_path = Path(page_rec.ocr_json_path)
 
         ocr_doc = OCRDocumentResult.model_validate_json(ocr_path.read_text(encoding="utf-8"))
-        pipeline_resp, eff_low, eff_high = self.inference_service.answer_page_question(
-            ocr_doc=ocr_doc,
-            image_path=img_path,
-            question=request.question.strip(),
-            tau_low=request.tau_low,
-            tau_high=request.tau_high,
+        pipeline_resp, eff_low, eff_high, conversational_reply = (
+            self.inference_service.answer_page_question(
+                ocr_doc=ocr_doc,
+                image_path=img_path,
+                question=request.question.strip(),
+                tau_low=request.tau_low,
+                tau_high=request.tau_high,
+            )
         )
 
         query_id = f"qa-{uuid.uuid4().hex[:12]}"
@@ -356,6 +358,7 @@ class DocumentService:
             page_number=request.page_number,
             question=request.question.strip(),
             predicted_answer=rec.predicted_answer,
+            conversational_reply=conversational_reply,
             raw_confidence=rec.raw_confidence,
             reliability_score=rec.reliability_score,
             decision=rec.decision,

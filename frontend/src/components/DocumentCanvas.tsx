@@ -76,7 +76,7 @@ export function DocumentCanvas({
               <ChevronLeft className="h-4 w-4" />
             </Button>
             <span className="px-2 font-mono text-xs text-neutral-700">
-              Page {pageNumber} / {Math.max(1, totalPages)}
+              Page {pageNumber} of {Math.max(1, totalPages)}
             </span>
             <Button
               type="button"
@@ -98,14 +98,14 @@ export function DocumentCanvas({
             className="h-8 text-xs"
           >
             {showOcrBoxes ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-            OCR Boxes
+            Text Region Boxes
           </Button>
         </div>
 
         <div className="flex items-center gap-2.5">
           {quality && (
             <Badge variant="outline" className="hidden sm:inline-flex font-mono text-[11px]">
-              OCR Conf {formatPercent(quality.mean_ocr_confidence, 1)}
+              Recognition Confidence: {formatPercent(quality.mean_ocr_confidence, 1)}
             </Badge>
           )}
 
@@ -144,7 +144,7 @@ export function DocumentCanvas({
         <div className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-xs border border-neutral-400 bg-neutral-200/50" />
-            OCR Region
+            Recognized Text Line
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-xs border-2 border-neutral-800 bg-neutral-700/10" />
@@ -152,14 +152,14 @@ export function DocumentCanvas({
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-xs border-2 border-emerald-700 bg-emerald-500/20" />
-            Evidence Span
+            Evidence Region
           </span>
         </div>
 
-        <div className="max-w-[240px] truncate font-mono text-[11px] text-neutral-700">
+        <div className="max-w-[260px] truncate font-mono text-[11px] text-neutral-700">
           {hoveredLine
-            ? `"${hoveredLine.text}" (${formatPercent(hoveredLine.confidence, 1)})`
-            : 'Hover any OCR region'}
+            ? `"${hoveredLine.text}" (Confidence: ${formatPercent(hoveredLine.confidence, 1)})`
+            : 'Hover any region to inspect extracted text'}
         </div>
       </div>
 
@@ -170,7 +170,9 @@ export function DocumentCanvas({
             <div className="flex flex-col items-center gap-2 text-center text-neutral-500">
               <ScanText className="h-7 w-7 text-neutral-400" />
               <p className="text-xs font-medium">
-                {loading ? 'Loading document page and OCR regions...' : 'Select a document to preview'}
+                {loading
+                  ? 'Loading document page and text regions...'
+                  : 'Select a document to preview'}
               </p>
             </div>
           </div>
@@ -185,7 +187,7 @@ export function DocumentCanvas({
             >
               <img
                 src={trustdocApi.pageImageUrl(pageOcr.image_url)}
-                alt={`Page ${pageNumber}`}
+                alt={`Document Page ${pageNumber}`}
                 className="block h-full w-full select-none object-contain"
                 draggable={false}
               />
@@ -240,7 +242,7 @@ export function DocumentCanvas({
                     <rect
                       x={anchorBox.x1}
                       y={Math.max(0, anchorBox.y1 - 18)}
-                      width={86}
+                      width={96}
                       height={16}
                       fill="#1f2937"
                       rx={3}
@@ -252,7 +254,7 @@ export function DocumentCanvas({
                       fontSize={10}
                       fontWeight={600}
                     >
-                      Question Key
+                      Question Anchor
                     </text>
                   </g>
                 )}
@@ -272,7 +274,7 @@ export function DocumentCanvas({
                     <rect
                       x={answerBox.x1}
                       y={Math.max(0, answerBox.y1 - 18)}
-                      width={96}
+                      width={102}
                       height={16}
                       fill={answerColor.tagBg}
                       rx={3}
@@ -284,7 +286,7 @@ export function DocumentCanvas({
                       fontSize={10}
                       fontWeight={600}
                     >
-                      {activeQa?.decision === 'ABSTAIN' ? 'Rejected Span' : 'Evidence Span'}
+                      {activeQa?.decision === 'ABSTAIN' ? 'Rejected Region' : 'Evidence Region'}
                     </text>
                   </g>
                 )}

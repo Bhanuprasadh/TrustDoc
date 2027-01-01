@@ -38,17 +38,23 @@ type NavSection = 'chat' | 'workspace' | 'research' | 'settings'
 
 const CURATED_PROMPTS: Record<string, string[]> = {
   'sample-83823750': [
+    'Summarize this document',
     'What is the Sender Voice Number?',
     'Who is this document To?',
     'What is the Steel tips?',
   ],
   'sample-82250337_0338': [
+    'Summarize this document',
     'What is the Brand?',
     'What is the Steel tips?',
     'What is the Pressure Drop?',
   ],
-  'sample-87137840': ['What is the DATE?', 'What is the Paper?'],
-  'sample-82253058_3059': ['What is the DATE?', 'What is the Name of Account?'],
+  'sample-87137840': ['Summarize this document', 'What is the DATE?', 'What is the Paper?'],
+  'sample-82253058_3059': [
+    'Summarize this document',
+    'What is the DATE?',
+    'What is the Name of Account?',
+  ],
 }
 
 export function App() {
@@ -172,7 +178,7 @@ export function App() {
       handleSelectDoc(created.id)
       setSection('chat')
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Upload failed')
+      setUploadError(err instanceof Error ? err.message : 'Document upload failed')
     } finally {
       setUploading(false)
     }
@@ -220,6 +226,7 @@ export function App() {
     [docDetail],
   )
   const prompts = (selectedDocId && CURATED_PROMPTS[selectedDocId]) || [
+    'Summarize this document',
     'What is the Date?',
     'What is the Total Amount?',
     'What is the Reference Number?',
@@ -228,7 +235,7 @@ export function App() {
   return (
     <div className="flex h-screen overflow-hidden bg-white text-neutral-900">
       {/* Left Navigation Sidebar */}
-      <aside className="flex w-64 shrink-0 flex-col border-r border-neutral-200 bg-neutral-50/70">
+      <aside className="flex w-68 shrink-0 flex-col border-r border-neutral-200 bg-neutral-50/70">
         <div className="flex items-center justify-between px-4 py-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700">
@@ -236,7 +243,7 @@ export function App() {
             </div>
             <div>
               <p className="text-sm font-semibold tracking-tight text-neutral-950">TrustDoc</p>
-              <p className="text-[11px] text-neutral-500">Local Trustworthy AI</p>
+              <p className="text-[11px] text-neutral-500">Trustworthy Document Intelligence</p>
             </div>
           </div>
         </div>
@@ -252,17 +259,17 @@ export function App() {
             }}
           >
             <MessageSquarePlus className="h-4 w-4 text-emerald-700" />
-            New Document Chat
+            Upload New Document
           </Button>
         </div>
 
-        <nav className="space-y-0.5 px-2.5 pb-3 border-b border-neutral-200">
+        <nav className="space-y-0.5 border-b border-neutral-200 px-2.5 pb-3">
           {(
             [
-              ['chat', 'Assistant', MessageSquarePlus],
-              ['workspace', 'Document Workspace', FolderOpen],
-              ['research', 'Research Lab', BarChart3],
-              ['settings', 'Settings', Settings],
+              ['chat', 'Document Assistant', MessageSquarePlus],
+              ['workspace', 'Document Preview', FolderOpen],
+              ['research', 'Research Laboratory', BarChart3],
+              ['settings', 'Policy Settings', Settings],
             ] as const
           ).map(([id, label, Icon]) => (
             <button
@@ -276,7 +283,9 @@ export function App() {
                   : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900',
               )}
             >
-              <Icon className={cn('h-4 w-4', section === id ? 'text-emerald-700' : 'text-neutral-500')} />
+              <Icon
+                className={cn('h-4 w-4', section === id ? 'text-emerald-700' : 'text-neutral-500')}
+              />
               {label}
             </button>
           ))}
@@ -286,12 +295,15 @@ export function App() {
           <span className="text-[11px] font-medium uppercase tracking-wider text-neutral-400">
             Recent Documents
           </span>
-          <span className="font-mono text-[10px] text-neutral-400">{documents.length}</span>
+          <span className="font-mono text-[10px] text-neutral-400">
+            {documents.length} {documents.length === 1 ? 'document' : 'documents'}
+          </span>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-2.5 pb-4 space-y-1">
+        <div className="flex-1 space-y-1 overflow-y-auto px-2.5 pb-4">
           {documents.map((doc) => {
             const isActive = doc.id === selectedDocId
+            const pageLabel = doc.page_count === 1 ? '1 page' : `${doc.page_count} pages`
             return (
               <div
                 key={doc.id}
@@ -322,12 +334,12 @@ export function App() {
                       {doc.filename}
                     </p>
                     <p className="font-mono text-[10px] text-neutral-500">
-                      {doc.page_count}p ·{' '}
+                      {pageLabel} ·{' '}
                       {doc.status === 'ready'
-                        ? `${doc.ocr_line_count} lines`
+                        ? `${doc.ocr_line_count} text lines`
                         : doc.status === 'failed'
-                          ? 'Failed'
-                          : 'Processing...'}
+                          ? 'Processing Failed'
+                          : 'Extracting Text...'}
                     </p>
                   </div>
                 </div>
@@ -339,7 +351,7 @@ export function App() {
                       e.stopPropagation()
                       void handleDelete(doc.id)
                     }}
-                    className="opacity-0 group-hover:opacity-100 text-neutral-400 hover:text-rose-600"
+                    className="text-neutral-400 opacity-0 hover:text-rose-600 group-hover:opacity-100"
                     title="Delete document"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -354,12 +366,12 @@ export function App() {
           {health ? (
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              {health.device.toUpperCase()} · {health.database_backend}
+              Local Inference Ready ({health.database_backend})
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 text-rose-600">
               <span className="h-2 w-2 rounded-full bg-rose-500" />
-              API offline
+              Backend Server Offline
             </span>
           )}
         </div>
@@ -382,7 +394,6 @@ export function App() {
       <main className="flex min-w-0 flex-1 overflow-hidden">
         {section === 'chat' && (
           <div className="flex min-w-0 flex-1 overflow-hidden">
-            {/* Conversational Center Column */}
             <div className="flex min-w-0 flex-1 flex-col bg-white">
               {/* Calm Top Document Strip */}
               <div className="flex h-13 shrink-0 items-center justify-between border-b border-neutral-200 px-5">
@@ -395,23 +406,28 @@ export function App() {
                       {selectedDoc.status === 'ready' ? (
                         <Badge variant="answer">
                           <CheckCircle2 className="h-3 w-3" />
-                          {selectedDoc.page_count} page{selectedDoc.page_count > 1 ? 's' : ''} · OCR{' '}
+                          {selectedDoc.page_count === 1
+                            ? '1 page'
+                            : `${selectedDoc.page_count} pages`}{' '}
+                          · Text Recognition Confidence:{' '}
                           {formatPercent(selectedDoc.mean_ocr_confidence, 1)}
                         </Badge>
                       ) : selectedDoc.status === 'failed' ? (
                         <Badge variant="abstain">
                           <AlertCircle className="h-3 w-3" />
-                          Failed
+                          Processing Failed
                         </Badge>
                       ) : (
                         <Badge variant="review">
                           <Loader2 className="h-3 w-3 animate-spin" />
-                          Running OCR...
+                          Extracting Text...
                         </Badge>
                       )}
                     </>
                   ) : (
-                    <span className="text-sm text-neutral-500">Select or upload a document</span>
+                    <span className="text-sm text-neutral-500">
+                      Select an existing document or upload a Portable Document Format (PDF) or image
+                    </span>
                   )}
                 </div>
 
@@ -425,12 +441,12 @@ export function App() {
                     {showDrawer ? (
                       <>
                         <PanelRightClose className="h-3.5 w-3.5" />
-                        Hide Preview
+                        Hide Document Preview
                       </>
                     ) : (
                       <>
                         <PanelRightOpen className="h-3.5 w-3.5" />
-                        Document &amp; Evidence
+                        Show Document &amp; Evidence
                       </>
                     )}
                   </Button>
@@ -447,31 +463,68 @@ export function App() {
                   )}
 
                   {chronologicalHistory.length === 0 ? (
-                    <div className="py-12 text-center">
+                    <div className="py-8">
                       <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700">
                         <ShieldCheck className="h-5 w-5" />
                       </div>
-                      <h1 className="text-xl font-semibold tracking-tight text-neutral-900">
-                        Ask anything about this document
+                      <h1 className="text-center text-xl font-semibold tracking-tight text-neutral-900">
+                        Understand Complex &amp; Noisy Documents Safely
                       </h1>
-                      <p className="mx-auto mt-2 max-w-md text-sm text-neutral-500">
-                        Answers are verified against OCR regions, 2D key-value layout, and NLI
-                        entailment, reporting calibrated reliability and abstaining when evidence
-                        is missing.
+                      <p className="mx-auto mt-2 max-w-xl text-center text-sm text-neutral-600">
+                        Standard document models often guess confidently even when scanned words
+                        are incomplete or requested information does not exist. TrustDoc repairs
+                        broken text fragments, verifies evidence, and tells you when to trust an
+                        answer.
                       </p>
 
+                      <div className="mt-6 grid gap-3 sm:grid-cols-3">
+                        <div className="rounded-xl border border-neutral-200 bg-neutral-50/50 p-3.5">
+                          <p className="text-xs font-semibold text-neutral-900">
+                            1. Repairs Incomplete Text
+                          </p>
+                          <p className="mt-1 text-xs leading-relaxed text-neutral-600">
+                            Reconstructs fragmented dates, split hyphenated numbers, and noisy
+                            scanned labels before reasoning.
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-neutral-200 bg-neutral-50/50 p-3.5">
+                          <p className="text-xs font-semibold text-neutral-900">
+                            2. Verifies Visual Evidence
+                          </p>
+                          <p className="mt-1 text-xs leading-relaxed text-neutral-600">
+                            Checks spatial form alignment and language entailment against nearby
+                            context on the source page.
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-neutral-200 bg-neutral-50/50 p-3.5">
+                          <p className="text-xs font-semibold text-neutral-900">
+                            3. Knows When to Abstain
+                          </p>
+                          <p className="mt-1 text-xs leading-relaxed text-neutral-600">
+                            Calibrates reliability separately from raw confidence to prevent
+                            hallucinations on missing fields.
+                          </p>
+                        </div>
+                      </div>
+
                       {isDocReady && (
-                        <div className="mt-6 flex flex-wrap justify-center gap-2">
-                          {prompts.map((prompt) => (
-                            <button
-                              key={prompt}
-                              type="button"
-                              onClick={() => void handleAsk(prompt)}
-                              className="rounded-xl border border-neutral-200 bg-white px-3.5 py-2 text-xs font-medium text-neutral-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50/60"
-                            >
-                              {prompt}
-                            </button>
-                          ))}
+                        <div className="mt-6 text-center">
+                          <p className="mb-2.5 text-xs font-medium text-neutral-500">
+                            Try asking a question or testing an unanswerable field on{' '}
+                            {selectedDoc?.filename}:
+                          </p>
+                          <div className="flex flex-wrap justify-center gap-2">
+                            {prompts.map((prompt) => (
+                              <button
+                                key={prompt}
+                                type="button"
+                                onClick={() => void handleAsk(prompt)}
+                                className="rounded-xl border border-neutral-200 bg-white px-3.5 py-2 text-xs font-medium text-neutral-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50/60"
+                              >
+                                {prompt}
+                              </button>
+                            ))}
+                          </div>
                         </div>
                       )}
                     </div>
@@ -491,9 +544,10 @@ export function App() {
                   )}
 
                   {asking && (
-                    <div className="flex items-center gap-2.5 text-xs text-neutral-500">
+                    <div className="flex items-center gap-2.5 text-xs text-neutral-600">
                       <Loader2 className="h-4 w-4 animate-spin text-emerald-700" />
-                      Extracting answer, grounding evidence boxes, and verifying NLI support...
+                      Reconstructing document text, extracting answer, and verifying supporting
+                      evidence...
                     </div>
                   )}
                 </div>
@@ -522,7 +576,7 @@ export function App() {
                       size="icon"
                       disabled={uploading}
                       onClick={() => fileInputRef.current?.click()}
-                      title="Attach PDF or document image"
+                      title="Attach Portable Document Format or image file"
                     >
                       {uploading ? (
                         <Loader2 className="h-4 w-4 animate-spin text-emerald-700" />
@@ -538,8 +592,8 @@ export function App() {
                       disabled={!isDocReady || asking}
                       placeholder={
                         isDocReady
-                          ? 'Ask a question or test an unanswerable field...'
-                          : 'Upload or wait for OCR processing to finish...'
+                          ? 'Ask a question, request a document summary, or test missing information...'
+                          : 'Upload a document or wait for text extraction to finish...'
                       }
                       className="flex-1 bg-transparent px-1 text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none disabled:text-neutral-400"
                     />
@@ -555,17 +609,21 @@ export function App() {
                     </Button>
                   </form>
 
-                  <div className="mt-1.5 flex items-center justify-between px-1 text-[11px] text-neutral-400">
-                    <span>Supports PDF (up to 20 pages), PNG, JPG, TIFF · Local inference only</span>
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-neutral-500">
+                    <span>
+                      Supports Portable Document Format (up to 20 pages), PNG, JPEG, and TIFF files
+                      locally
+                    </span>
                     <span className="font-mono">
-                      τ_low={tauLow.toFixed(2)} · τ_high={tauHigh.toFixed(2)}
+                      Abstain below {Math.round(tauLow * 100)}% · Verified answer at{' '}
+                      {Math.round(tauHigh * 100)}% or higher
                     </span>
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Slide-Over Evidence & PDF/OCR Preview Drawer */}
+            {/* Slide-Over Evidence & Document Preview Drawer */}
             {showDrawer && (
               <div className="hidden w-[460px] shrink-0 border-l border-neutral-200 lg:block xl:w-[540px]">
                 <DocumentCanvas
@@ -605,9 +663,12 @@ export function App() {
         {section === 'settings' && (
           <div className="mx-auto max-w-2xl flex-1 space-y-6 overflow-y-auto p-8">
             <div>
-              <h2 className="text-lg font-semibold text-neutral-900">Settings &amp; Policy Controls</h2>
+              <h2 className="text-lg font-semibold text-neutral-900">
+                Policy Settings &amp; Reliability Thresholds
+              </h2>
               <p className="text-xs text-neutral-500">
-                Configure selective prediction thresholds and local viewer defaults.
+                Adjust how strictly TrustDoc separates verified answers from human verification
+                and abstention.
               </p>
             </div>
 
@@ -618,8 +679,10 @@ export function App() {
               <CardContent className="space-y-4 text-xs">
                 <div className="space-y-1.5">
                   <div className="flex justify-between">
-                    <span className="font-medium text-neutral-700">Abstention Cutoff (τ_low)</span>
-                    <span className="font-mono font-semibold">{tauLow.toFixed(2)}</span>
+                    <span className="font-medium text-neutral-700">
+                      Abstention Cutoff Threshold
+                    </span>
+                    <span className="font-mono font-semibold">{Math.round(tauLow * 100)}%</span>
                   </div>
                   <input
                     type="range"
@@ -635,14 +698,17 @@ export function App() {
                     className="w-full accent-emerald-700"
                   />
                   <p className="text-neutral-500">
-                    Predictions with calibrated reliability below {tauLow.toFixed(2)} automatically abstain.
+                    Predictions with calibrated reliability below {Math.round(tauLow * 100)}%
+                    automatically abstain rather than risking hallucination.
                   </p>
                 </div>
 
                 <div className="space-y-1.5 border-t border-neutral-100 pt-3">
                   <div className="flex justify-between">
-                    <span className="font-medium text-neutral-700">Auto-Answer Cutoff (τ_high)</span>
-                    <span className="font-mono font-semibold">{tauHigh.toFixed(2)}</span>
+                    <span className="font-medium text-neutral-700">
+                      Verified Auto-Answer Threshold
+                    </span>
+                    <span className="font-mono font-semibold">{Math.round(tauHigh * 100)}%</span>
                   </div>
                   <input
                     type="range"
@@ -658,12 +724,15 @@ export function App() {
                     className="w-full accent-emerald-700"
                   />
                   <p className="text-neutral-500">
-                    Scores between {tauLow.toFixed(2)} and {tauHigh.toFixed(2)} are flagged for human verification.
+                    Reliability scores between {Math.round(tauLow * 100)}% and{' '}
+                    {Math.round(tauHigh * 100)}% are flagged for human verification.
                   </p>
                 </div>
 
                 <div className="flex items-center justify-between border-t border-neutral-100 pt-3">
-                  <span className="font-medium text-neutral-700">Show OCR boxes by default in viewer</span>
+                  <span className="font-medium text-neutral-700">
+                    Show recognized text region boxes by default in Document Preview
+                  </span>
                   <input
                     type="checkbox"
                     checked={defaultOcrBoxes}

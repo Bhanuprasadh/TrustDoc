@@ -184,6 +184,15 @@ def test_api_upload_pdf_image_qa_and_experiments(tmp_path: Path):
     assert qa_abstain.status_code == 200
     assert qa_abstain.json()["decision"] == "ABSTAIN"
     assert qa_abstain.json()["predicted_answer"] == ""
+    assert "abstain" in qa_abstain.json()["conversational_reply"].lower()
+
+    # Summary intent should return conversational field overview
+    qa_summary = client.post(
+        f"/api/documents/{png_doc_id}/qa",
+        json={"question": "Summarize this document", "page_number": 1},
+    )
+    assert qa_summary.status_code == 200
+    assert "Invoice Date: 2027-01-01" in qa_summary.json()["conversational_reply"]
 
     # Experiments endpoint returns real held-out test results when artifacts exist
     exp_resp = client.get("/api/experiments/overview")
@@ -194,3 +203,12 @@ def test_api_upload_pdf_image_qa_and_experiments(tmp_path: Path):
     del_resp = client.delete(f"/api/documents/{png_doc_id}")
     assert del_resp.status_code == 204
     assert client.get(f"/api/documents/{png_doc_id}").status_code == 404
+
+
+def test_inference_service_lazy_pipeline_init_does_not_deadlock():
+    svc = InferenceService(
+        estimator_path=Path("artifacts/models/trustdoc_reliability_rapidocr.joblib"),
+        ocr_extractor=RapidOCRExtractor(ocr_callable=lambda _arr: ([], [])),
+    )
+    pipeline = svc._get_pipeline()
+    assert pipeline is not None
