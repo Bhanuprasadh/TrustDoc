@@ -6,6 +6,8 @@ from trustdoc.core.calibration import (
 from trustdoc.core.conformal import (
     ConformalThresholdResult,
     SplitConformalRiskController,
+    WeightedConformalRiskController,
+    estimate_covariate_shift_weights,
     evaluate_conformal_threshold,
 )
 from trustdoc.core.reliability import (
@@ -34,8 +36,10 @@ __all__ = [
     "NeuralReliabilityMLP",
     "SplitConformalRiskController",
     "TemperatureScaler",
+    "WeightedConformalRiskController",
     "apply_selective_policy",
     "compute_predictive_uncertainty",
+    "estimate_covariate_shift_weights",
     "evaluate_conformal_threshold",
     "evaluate_qa_reliability",
     "explain_signals",

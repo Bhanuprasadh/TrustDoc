@@ -87,10 +87,11 @@ def predict_qa_with_mc_dropout(
 
 
 class NeuralReliabilityMLP(nn.Module):
-    """Lightweight neural verifier fusion gate mapping 14 signals -> reliability logit."""
+    """Residual neural verifier fusion gate mapping 14 signals -> reliability logit."""
 
     def __init__(self, in_features: int, hidden_dim: int = 32, dropout: float = 0.2):
         super().__init__()
+        self.linear_skip = nn.Linear(in_features, 1)
         self.net = nn.Sequential(
             nn.Linear(in_features, hidden_dim),
             nn.GELU(),
@@ -102,7 +103,7 @@ class NeuralReliabilityMLP(nn.Module):
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.net(x).squeeze(-1)
+        return (self.linear_skip(x) + 0.5 * torch.tanh(self.net(x))).squeeze(-1)
 
 
 class NeuralReliabilityEstimator:
@@ -117,6 +118,7 @@ class NeuralReliabilityEstimator:
         weight_decay: float = 1e-2,
         epochs: int = 120,
         ensemble_size: int = 1,
+        label_smoothing: float = 0.03,
         seed: int = 42,
     ):
         self.feature_columns = list(feature_columns)
@@ -126,6 +128,7 @@ class NeuralReliabilityEstimator:
         self.weight_decay = weight_decay
         self.epochs = epochs
         self.ensemble_size = max(1, ensemble_size)
+        self.label_smoothing = float(np.clip(label_smoothing, 0.0, 0.25))
         self.seed = seed
         self.scaler = StandardScaler()
         self.models: list[NeuralReliabilityMLP] = []
@@ -145,7 +148,9 @@ class NeuralReliabilityEstimator:
             cal_idx = np.arange(len(y))
 
         x_tr = torch.from_numpy(x_scaled[tr_idx])
-        y_tr = torch.from_numpy(y[tr_idx])
+        eps = self.label_smoothing
+        y_smooth = y[tr_idx] * (1.0 - 2.0 * eps) + eps
+        y_tr = torch.from_numpy(y_smooth.astype(np.float32))
         criterion = nn.BCEWithLogitsLoss()
 
         self.models = []

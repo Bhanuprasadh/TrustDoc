@@ -141,3 +141,87 @@ def evaluate_conformal_threshold(
         "accepted_unans_fraction": accepted_unans_fraction,
         "total_unans_leak_rate": total_unans_leak_rate,
     }
+
+
+
+def estimate_covariate_shift_weights(
+    source_features: np.ndarray,
+    target_features: np.ndarray,
+    max_weight: float = 5.0,
+    min_weight: float = 0.2,
+    c: float = 0.25,
+) -> np.ndarray:
+    """Estimate unlabeled density-ratio importance weights w(x) = p_tgt(x) / p_src(x)."""
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.preprocessing import StandardScaler
+
+    xs = np.asarray(source_features, dtype=np.float64)
+    xt = np.asarray(target_features, dtype=np.float64)
+    if xs.ndim != 2 or xt.ndim != 2 or xs.shape[1] != xt.shape[1]:
+        raise ValueError("source_features and target_features must be 2D arrays with equal columns")
+
+    scaler = StandardScaler()
+    x_all = scaler.fit_transform(np.vstack([xs, xt]))
+    y_dom = np.concatenate([np.zeros(len(xs), dtype=np.int64), np.ones(len(xt), dtype=np.int64)])
+    clf = LogisticRegression(C=c, class_weight="balanced", max_iter=1000, random_state=42)
+    clf.fit(x_all, y_dom)
+
+    probs = np.clip(clf.predict_proba(x_all[: len(xs)])[:, 1], 1e-3, 1.0 - 1e-3)
+    raw_weights = probs / (1.0 - probs)
+    clipped = np.clip(raw_weights, min_weight, max_weight)
+    return clipped / max(float(np.mean(clipped)), 1e-8)
+
+
+class WeightedConformalRiskController:
+    """Covariate-shift weighted Split Conformal Risk Control (Tibshirani et al. 2019 + Angelopoulos et al. 2024)."""
+
+    def __init__(self, max_weight: float = 5.0, min_weight: float = 0.2):
+        self.max_weight = max_weight
+        self.min_weight = min_weight
+
+    def calibrate_under_shift(
+        self,
+        cal_scores: np.ndarray,
+        cal_losses: np.ndarray,
+        cal_features: np.ndarray,
+        target_features: np.ndarray,
+        alpha: float = 0.05,
+        n_grid: int = 201,
+    ) -> ConformalThresholdResult:
+        """Select smallest threshold controlling weighted expected risk <= alpha on target shift."""
+        s = np.asarray(cal_scores, dtype=np.float64)
+        l_arr = np.asarray(cal_losses, dtype=np.float64)
+        if len(s) != len(l_arr) or len(s) != len(cal_features) or len(s) == 0:
+            raise ValueError("cal_scores, cal_losses, and cal_features must align cleanly")
+        if not 0.0 < alpha < 1.0:
+            raise ValueError("alpha must be in (0, 1)")
+
+        weights = estimate_covariate_shift_weights(
+            cal_features, target_features, max_weight=self.max_weight, min_weight=self.min_weight
+        )
+        w_sum = float(np.sum(weights))
+        w_top = float(np.max(weights))
+
+        grid = np.linspace(0.0, 1.0, n_grid)
+        upper_bounds = np.empty_like(grid)
+        coverages = np.empty_like(grid)
+        for idx, lam in enumerate(grid):
+            accepted = s >= lam
+            weighted_loss = float(np.sum(weights[accepted] * l_arr[accepted]))
+            upper_bounds[idx] = (weighted_loss + w_top) / (w_sum + w_top)
+            coverages[idx] = float(np.sum(weights[accepted]) / w_sum)
+
+        chosen_idx = len(grid) - 1
+        valid = np.where(upper_bounds <= alpha)[0]
+        if len(valid) > 0:
+            while chosen_idx > 0 and upper_bounds[chosen_idx - 1] <= alpha:
+                chosen_idx -= 1
+
+        return ConformalThresholdResult(
+            alpha=alpha,
+            delta=0.0,
+            mode="weighted_covariate_shift",
+            threshold=float(grid[chosen_idx]),
+            calibration_risk=float(upper_bounds[chosen_idx]),
+            calibration_coverage=float(coverages[chosen_idx]),
+        )

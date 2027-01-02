@@ -1,0 +1,63 @@
+experiment_id: TRUSTDOC-MULTIGENRE-OOD-001
+seed: 42
+
+funsd:
+  raw_path: data/raw/funsd/dataset
+  ocr_cache_path: data/processed/funsd_ocr
+  split_config: configs/datasets/funsd_splits.json
+  val_qa_examples_path: artifacts/experiments/FUNSD-RETRIEVAL-QA-001/funsd_val_qa_examples.json
+  val_qa_predictions_path: artifacts/experiments/FUNSD-RETRIEVAL-QA-001/qa_predictions.json
+  test_predictions_path: artifacts/experiments/FUNSD-FINAL-TEST-001/qa_test_predictions.json
+  test_examples_path: artifacts/experiments/FUNSD-FINAL-TEST-001/funsd_test_qa_examples.json
+
+multigenre_train:
+  cord_val_parquet: data/raw/cord/cord_val.parquet
+  cord_test_parquet: data/raw/cord/cord_test.parquet
+  cord_out_dir: data/processed/cord_train_mg
+  cord_max_docs: 100
+  docvqa_train_parquet: data/raw/docvqa/docvqa_train.parquet
+  docvqa_test_parquet: data/raw/docvqa/docvqa_test.parquet
+  docvqa_out_dir: data/processed/docvqa_train_mg
+  docvqa_max_docs: 150
+  unanswerable_ratio: 0.35
+  max_pairs_per_genre: 1200
+
+external_ood_test:
+  cord_dir: data/processed/cord_ood
+  docvqa_dir: data/processed/docvqa_ood
+
+qa_model:
+  layoutlm_model_name: impira/layoutlm-document-qa
+
+lora_nli:
+  base_model_name: cross-encoder/nli-deberta-v3-small
+  funsd_checkpoint_dir: artifacts/models/lora_nli_verifier
+  funsd_train_cache_dir: artifacts/experiments/TRUSTDOC-LORA-NLI-001
+  multigenre_checkpoint_dir: artifacts/models/lora_nli_verifier_multigenre
+  multigenre_cache_dir: artifacts/experiments/TRUSTDOC-LORA-NLI-MULTIGENRE-001
+  rank: 8
+  alpha: 16.0
+  lr: 0.0003
+  weight_decay: 0.01
+  epochs: 4
+  batch_size: 16
+  max_length: 192
+  dev_doc_fraction: 0.15
+
+calibration:
+  anls_correct_threshold: 0.5
+  n_splits: 5
+  logistic_c: 1.0
+  neural_hidden_dim: 32
+  neural_dropout: 0.2
+  neural_epochs: 120
+  neural_lr: 0.005
+  neural_ensemble_size: 5
+  conformal_alphas: [0.01, 0.03, 0.05, 0.10]
+  target_coverages: [0.3, 0.5, 0.7]
+  bootstrap_resamples: 2000
+
+output:
+  prior_conformal_dir: artifacts/experiments/TRUSTDOC-CONFORMAL-OOD-001
+  directory: artifacts/experiments/TRUSTDOC-MULTIGENRE-OOD-001
+  reliability_estimator_path: artifacts/models/trustdoc_reliability_rapidocr_v3.joblib

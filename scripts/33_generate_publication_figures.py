@@ -181,6 +181,69 @@ def main() -> None:
     fig.savefig(FIG_DIR / "fig3_calibration_and_false_rejection.pdf")
     fig.savefig(FIG_DIR / "fig3_calibration_and_false_rejection.png", dpi=220)
     plt.close(fig)
+
+    # Figure 4: Multi-Genre LoRA-NLI Generalization & Shift-Weighted Conformal Risk Control
+    mg_dir = Path("artifacts/experiments/TRUSTDOC-MULTIGENRE-OOD-001")
+    if (mg_dir / "conformal_standard_vs_weighted.csv").is_file():
+        b_names = [
+            ("funsd_test_rapidocr_metrics.csv", "FUNSD Test\n(N=898)"),
+            ("cord_ood_rapidocr_metrics.csv", "CORD OOD\n(N=520)"),
+            ("docvqa_ood_rapidocr_metrics.csv", "DocVQA OOD\n(N=308)"),
+        ]
+        m_keys = [
+            ("4_pipe_unfinetuned_nli", "Pipe Unfinetuned NLI", "#64748b"),
+            ("6_funsd_lora_nli_linear", "FUNSD-Only LoRA-NLI", "#f59e0b"),
+            ("9_multigenre_lora_nli_linear", "Multi-Genre LoRA-NLI", "#059669"),
+            ("10_multigenre_lora_nli_res_ens", "Multi-Genre Res. Ens.", "#111827"),
+        ]
+        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.2, 4.1))
+        x_idx = np.arange(len(b_names))
+        width = 0.19
+        for offset_i, (mkey, mlabel, mcol) in enumerate(m_keys):
+            eces_mg = []
+            for fname, _ in b_names:
+                mdf = pd.read_csv(mg_dir / fname)
+                val = float(mdf.loc[mdf["method"] == mkey, "reliability_ece"].iloc[0])
+                eces_mg.append(val)
+            ax1.bar(x_idx + (offset_i - 1.5) * width, eces_mg, width, color=mcol, label=mlabel)
+        ax1.set_xticks(x_idx)
+        ax1.set_xticklabels([lbl for _, lbl in b_names], fontsize=9)
+        ax1.set_ylabel("Reliability ECE (lower better)")
+        ax1.set_title("Cross-Genre Calibration: Single vs. Multi-Genre LoRA", fontsize=10)
+        ax1.legend(fontsize=7.8, loc="upper left")
+        ax1.grid(axis="y", alpha=0.25)
+
+        scdf = pd.read_csv(mg_dir / "conformal_standard_vs_weighted.csv")
+        doc_crc = scdf[scdf["dataset"] == "docvqa_ood_rapidocr"]
+        alphas_mg = np.array([0.01, 0.03, 0.05, 0.10])
+        ax2.plot(alphas_mg, alphas_mg, "--", color="#dc2626", lw=1.5, label="Target Risk Bound (y = alpha)")
+        for model_key, cmode, lbl, col, mk in [
+            ("mg_linear", "standard_split_crc", "Standard Split CRC (Linear)", "#64748b", "o"),
+            ("mg_linear", "weighted_shift_crc", "Shift-Weighted CRC (Linear)", "#059669", "s"),
+            ("mg_res_ensemble", "weighted_shift_crc", "Shift-Weighted CRC (Res. Ens.)", "#111827", "^"),
+        ]:
+            sub = doc_crc[
+                (doc_crc["model"] == model_key) & (doc_crc["conformal_mode"] == cmode)
+            ].sort_values("alpha")
+            ax2.plot(
+                sub["alpha"],
+                sub["uncond_hallucination_rate"],
+                f"-{mk}",
+                color=col,
+                lw=1.8,
+                label=lbl,
+            )
+        ax2.set_title("DocVQA Shift: Standard vs. Weighted Conformal Risk", fontsize=10)
+        ax2.set_xlabel("Target Conformal Risk Tolerance (alpha)")
+        ax2.set_ylabel("Empirical Hallucination Rate")
+        ax2.legend(fontsize=7.8, loc="upper left")
+        ax2.grid(alpha=0.25)
+
+        fig.tight_layout()
+        fig.savefig(FIG_DIR / "fig4_multigenre_and_shift_conformal.pdf")
+        fig.savefig(FIG_DIR / "fig4_multigenre_and_shift_conformal.png", dpi=220)
+        plt.close(fig)
+
     print("Generated publication figures in", FIG_DIR)
 
 

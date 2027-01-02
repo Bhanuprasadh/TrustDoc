@@ -2,10 +2,10 @@
 
 **An M.Tech Research Thesis & Production-Oriented Engineering Study**
 
-- **Project Repository:** `trustworthy_ai` ([github.com/Bhanuprasadh/TrustDoc](https://github.com/Bhanuprasadh/TrustDoc))
+- **Project Repository:** Anonymous Submission (`trustworthy_ai`)
 - **Execution Platform:** Apple Silicon (M1, macOS), Python `3.11`, `uv` environment management
-- **Primary Benchmark:** FUNSD (Form Understanding in Noisy Scanned Documents — `199` forms, `9,707` annotated entities, `119` train / `30` val / `50` locked test)
-- **Verification Status:** `175/175` unit & integration tests passing, `ruff` & `mypy` (59 source files) passing, zero-leakage test evaluation completed (`FUNSD-FINAL-TEST-001`)
+- **Benchmarks:** FUNSD (`199` forms, `119` train / `30` val / `50` locked test), CORD-v2 (`100` val / `100` OOD test receipts, `520` test QA queries), DocVQA (`150` train / `200` OOD test docs, `308` test QA queries)
+- **Verification Status:** Verified unit & integration suite, `ruff`, `mypy` (`79` source files), zero-leakage test evaluations (`FUNSD-FINAL-TEST-001`, `TRUSTDOC-CONFORMAL-OOD-001`, `TRUSTDOC-MULTIGENRE-OOD-001`)
 
 ---
 
@@ -80,6 +80,8 @@ Existing work bifurcates into (1) **calibration and selective classification** o
 - **H2**: Augmenting extractive/layout QA with question/answer region grounding and cross-encoder NLI verification significantly suppresses unsupported answers on cross-document unanswerable queries.
 - **H3**: A multi-signal reliability estimator combining uncertainty, grounding, spatial alignment, NLI consistency, and document quality achieves lower `ECE`, `AURC`, and selective risk at matched coverage than raw confidence, Temperature Scaling, or confidence-only calibrators.
 - **H4**: Mergeable `LoRA` (`r=8`) and compact verifier stages achieve `>400x` trainable parameter reductions with zero deployment latency penalty while regularizing Transformer calibration on Apple Silicon hardware.
+- **H5**: Structure-aware 2D spatial linearization paired with rank-8 LoRA NLI adaptation reduces valid-answer false NLI rejections and improves calibration over unfinetuned pipe NLI, while balanced multi-genre LoRA adaptation eliminates single-genre OOD drift.
+- **H6**: Split Conformal Risk Control and Covariate-Shift Weighted Conformal Risk Control bound empirical unanswerable hallucination rates across in-domain FUNSD and unseen CORD / DocVQA shifts without target-domain fine-tuning labels.
 
 ---
 
@@ -165,6 +167,14 @@ On `FUNSD-FINAL-TEST-001` (`898` unseen test queries), evaluating frozen validat
 ### 6.6 LoRA Resource Efficiency (`FUNSD-EFFICIENCY-LORA-001`)
 Applying mergeable `LoRA (r=8)` cuts `DistilBERT` trainable params to `0.23%` (`150,532 / 66.51M`) and `LayoutLMv3` to `0.24%` (`297,988 / 125.62M`), speeds up `LayoutLMv3` CPU training `25%` (`1,257.4s -> 938.7s`), merges exactly (`<= 6e-6` output diff), maintains `200.55 ms/doc` latency, and slashes `DistilBERT` validation ECE `5.3x` (`0.1284 -> 0.0242`), trading `~1.6` accuracy points (`0.8438 -> 0.8280` LayoutLMv3).
 
+### 6.7 Structure-Aware LoRA-NLI, Deep Ensembles & Conformal Risk Control (`TRUSTDOC-CONFORMAL-OOD-001`, `TRUSTDOC-MULTIGENRE-OOD-001`)
+1. **Single-Genre Structure-Aware LoRA-NLI (`TRUSTDOC-LORA-NLI-001`)**: Verbalizing 2D key-value spatial relations (`same text block`, `right-adjacent on same row`, `directly below`, `distant region`) and adapting `nli-deberta-v3-small` with rank-8 LoRA strictly inside FUNSD's `119` training docs (`149,763 / 142,044,675 = 0.1054%` trainable weights, best internal dev AUROC `0.8723`) cuts valid-answer false NLI rejections on FUNSD held-out test (`N=898`) by `44%` (`100 -> 56`) and reduces Brier (`0.1420 -> 0.1333`, `p=0.001` paired bootstrap).
+2. **MC Dropout vs. Deep Ensembles (`N=200` / `N=651` Val)**: Test-time MC Dropout (`T=5`) reduces raw ECE (`0.3440 -> 0.1687`) at worse AURC (`0.3427 -> 0.3714`), whereas TrustDoc `LoRA-NLI Linear` achieves `0.0502` ECE and `0.3213` AURC. On full validation, 5-member Deep Ensembles reach highest unanswerable `AUROC` (`0.9577`).
+3. **Multi-Genre LoRA-NLI & Shift-Weighted Conformal Risk (`TRUSTDOC-MULTIGENRE-OOD-001`)**: Training a compute-matched Multi-Genre rank-8 LoRA-NLI verifier (`2,235` balanced pairs across FUNSD train, disjoint `CORD-val`, and disjoint `DocVQA-train`, `0.1054%` trainable weights) paired with Residual Skip-Connected Deep Ensembles (and frozen FUNSD validation reliability weights):
+   - **FUNSD Test (`N=898`)**: Lowers ECE further to **`0.0261`** (`9_multigenre_lora_nli_linear`), raises AUROC to `0.9166` (`0.9381` Residual Ensemble), and cuts valid false NLI rejections by **`64%`** (`100 -> 36`).
+   - **CORD Zero-Shot OOD (`100` receipts, `520` queries, `78.02%` raw unans hallucination)**: Residual Ensemble cuts ECE `5.2x` vs. base (`0.2896 -> 0.0552`), cuts Brier (`0.3039 -> 0.1632`, `p=0.0` vs. pipe & FUNSD-only), lifts AUROC to **`0.8695`**, and slashes Risk@30% to **`0.1037`** (`0.00%` unsupported).
+   - **DocVQA Zero-Shot OOD (`200` docs, `308` queries, `81.48%` raw unans hallucination)**: Eliminates FUNSD-only calibration drift (`ECE 0.2654 -> 0.1499` linear, **`0.0944`** Residual Ensemble), achieves `0.3033` AURC (`0.8111` AUROC), and cuts valid false NLI rejections by `46%` (`120 -> 65`). Pairing with **Covariate-Shift Weighted Split CRC** (`w(s) in [0.2, 5.0]` over unlabeled features) restores $\alpha=0.05$ hallucination guarantees on DocVQA (`0.1461 -> 0.0000` hallucination, `89.47%` valid precision).
+
 ---
 
 ## Chapter 7: Error Analysis, Hardware Profiling & Discussion
@@ -179,12 +189,11 @@ Detailed case inspection in [funsd_test_error_analysis.md](file:///Users/bhanupr
 ## Chapter 8: Conclusion and Future Work
 
 ### 8.1 Summary of Achievements
-This thesis delivered an end-to-end, reproducible, open-source document intelligence framework (**TrustDoc**) spanning verified first-principles neural foundations, OCR and multimodal layout modeling, retrieval-augmented and full-page DocQA, cross-encoder NLI evidence verification, calibrated multi-signal selective answering, mergeable LoRA optimization, and CLI/overlay deployment—validated rigorously without data leakage on the locked `50`-document FUNSD test split. All four research hypotheses (`H1`–`H4`) were empirically supported with documented boundaries and failure modes.
+This thesis delivered an end-to-end, reproducible, open-source document intelligence framework (**TrustDoc**) spanning verified first-principles neural foundations, OCR and multimodal layout modeling, retrieval-augmented and full-page DocQA, structure-aware single- and multi-genre LoRA-NLI evidence verification, calibrated residual deep ensembles, Split & Covariate-Shift Weighted Conformal Risk Control, mergeable LoRA optimization, and FastAPI/React full-stack deployment—validated without data leakage across locked FUNSD held-out forms and zero-shot CORD receipts and DocVQA pages (`H1`–`H6`).
 
 ### 8.2 Limitations & Future Directions
-1. **Domain-Adapted NLI & Table Premise Serialization**: Fine-tuning compact NLI verifiers on structured key-value templates instead of flat `|` text should recover many of the `42` false abstentions on numeric/phone fields.
-2. **Cross-Dataset Benchmark Expansion**: Extend evaluation beyond single-page forms (`FUNSD`) to multi-page tables/charts (`DocVQA`, `MMDocRAG`, `VRD-UQA`).
-3. **Hardware-Friendly Visual Encoders & Caching**: Replace per-query OCR invocation with page-level caching or quantized encoders to cut `1.5s` end-to-end OCR latency below `300 ms`.
+1. **Visual-Feature Density Ratios for Moderate OOD Shift**: While Multi-Genre LoRA-NLI + Weighted Split CRC eliminates heavy DocVQA hallucination violations (`0.1461 -> 0.0000`), domain weights over the 14 verification signals alone stay near `1.0` on moderately shifted CORD receipts; incorporating lightweight visual/layout OOD embeddings would tighten moderate-shift conformal control.
+2. **Multi-Page Long-Document Scaling**: Extending the evaluation to native multi-page PDF reasoning benchmarks such as `DUDE` (`P023`) while amortizing OCR via native PDF text layers or page-level caching will further broaden deployment scope.
 
 ---
 
@@ -204,9 +213,18 @@ This thesis delivered an end-to-end, reproducible, open-source document intellig
 - **[P012]** L. De Grandis et al., "DocAttriBench: Benchmarking Answer Grounding in Document Visual Question Answering," *BMVC*, 2026. https://arxiv.org/abs/2609.20574
 - **[P013]** D. Napolitano, L. Cagliero, and F. Battiloro, "Benchmarking Visual LLMs Resilience to Unanswerable Questions on Visually Rich Documents," *AAAI*, 2026. https://ojs.aaai.org/index.php/AAAI/article/download/37759/41721
 - **[P014]** V. K. Venna et al., "M3Grounder: Mask-Based Multi-Span and Multi-Granular Grounding for Document QA," *CVPR*, 2026. https://openaccess.thecvf.com/content/CVPR2026/papers/Venna_M3Grounder_Mask-Based_Multi-Span_and_Multi-Granular_Grounding_for_Document_QA_CVPR_2026_paper.pdf
+- **[P015]** Y. Gal and Z. Ghahramani, "Dropout as a Bayesian Approximation," *ICML*, 2016. https://arxiv.org/abs/1506.02142
+- **[P016]** B. Lakshminarayanan et al., "Simple and Scalable Predictive Uncertainty Estimation using Deep Ensembles," *NeurIPS*, 2017. https://arxiv.org/abs/1612.01474
+- **[P017]** Y. Geifman and R. El-Yaniv, "Selective Classification for Deep Neural Networks," *NeurIPS*, 2017. https://arxiv.org/abs/1705.08500
+- **[P019]** Y. Ovadia et al., "Can You Trust Your Model's Uncertainty? Evaluating Predictive Uncertainty Under Dataset Shift," *NeurIPS*, 2019. https://arxiv.org/abs/1906.02530
+- **[P020]** A. N. Angelopoulos et al., "Conformal Risk Control," *ICLR*, 2024. https://arxiv.org/abs/2208.02814
+- **[P021]** S. Park et al., "CORD: A Consolidated Receipt Dataset for Post-OCR Parsing," *NeurIPS Workshop*, 2019. https://github.com/clovaai/cord
+- **[P022]** J. Wang, L. Jin, and K. Ding, "LiLT: Language-Independent Layout Transformer," *ACL*, 2022. https://arxiv.org/abs/2202.13669
+- **[P023]** J. Van Landeghem et al., "DUDE: Document Understanding Dataset and Evaluation," *IEEE/CVF ICCV*, 2023. https://arxiv.org/abs/2305.08455
+- **[P024]** R. J. Tibshirani et al., "Conformal Prediction Under Covariate Shift," *NeurIPS*, 2019. https://arxiv.org/abs/1904.06019
 
 ---
 
 ## Appendix A: Experiment & Artifact Registry
 - All executed experiments are logged with commit hashes, YAML configs, seeds, and runtimes in [experiment_log.csv](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/research/experiments/experiment_log.csv) and [EXPERIMENT_LOG.md](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/docs/EXPERIMENT_LOG.md).
-- Reproduction entrypoints span `scripts/01` through `scripts/29`, culminating in the `trustdoc` CLI ([cli.py](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/src/trustdoc/cli.py)) and [29_run_final_test_evaluation.py](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/scripts/29_run_final_test_evaluation.py).
+- Reproduction entrypoints span `scripts/01` through `scripts/36`, culminating in the `trustdoc` CLI ([cli.py](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/src/trustdoc/cli.py)), [29_run_final_test_evaluation.py](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/scripts/29_run_final_test_evaluation.py), and [36_run_multigenre_and_shift_conformal.py](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/scripts/36_run_multigenre_and_shift_conformal.py).

@@ -138,6 +138,7 @@ class EvaluationService:
 
         final_results = _read_json(final_dir / "results.json", {})
         ood_dir = self.experiments_root / "TRUSTDOC-CONFORMAL-OOD-001"
+        mg_ood_dir = self.experiments_root / "TRUSTDOC-MULTIGENRE-OOD-001"
 
         return ExperimentOverviewResponse(
             generated_from=str(self.experiments_root),
@@ -181,10 +182,16 @@ class EvaluationService:
             error_analysis_summary=_read_json(final_dir / "error_analysis_summary.json", {}),
             conformal_risk_audit=_read_csv_records(ood_dir / "conformal_risk_audit.csv"),
             ood_transfer_metrics={
-                "cord_ood_rapidocr": _read_csv_records(ood_dir / "cord_ood_rapidocr_metrics.csv"),
+                "cord_ood_rapidocr": _read_csv_records(
+                    mg_ood_dir / "cord_ood_rapidocr_metrics.csv"
+                    if (mg_ood_dir / "cord_ood_rapidocr_metrics.csv").is_file()
+                    else ood_dir / "cord_ood_rapidocr_metrics.csv"
+                ),
                 "cord_ood_oracle": _read_csv_records(ood_dir / "cord_ood_oracle_metrics.csv"),
                 "docvqa_ood_rapidocr": _read_csv_records(
-                    ood_dir / "docvqa_ood_rapidocr_metrics.csv"
+                    mg_ood_dir / "docvqa_ood_rapidocr_metrics.csv"
+                    if (mg_ood_dir / "docvqa_ood_rapidocr_metrics.csv").is_file()
+                    else ood_dir / "docvqa_ood_rapidocr_metrics.csv"
                 ),
                 "docvqa_ood_oracle": _read_csv_records(ood_dir / "docvqa_ood_oracle_metrics.csv"),
             },

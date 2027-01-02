@@ -244,3 +244,35 @@ Configuration: [deep_uncertainty_conformal_and_ood.yaml](file:///Users/bhanupras
 - **DocVQA Zero-Shot OOD (`200` docs, `308` queries: `200` ans / `108` swaps; `81.48%` raw RapidOCR hallucination)**:
   - `LoRA-Ensemble` holds `93.55%`–`100.0%` valid precision with `0.0000` hallucination risk at `alpha in {0.01, 0.03}` (`88.10%` prec / `0.0032` risk at `alpha=0.05`).
 - **Observed Negative Results & Limitations**: Under severe open-genre shift (`FUNSD -> DocVQA`), FUNSD-adapted `LoRA-NLI` (`ECE = 0.2654`) is slightly less calibrated than unfinetuned `Pipe NLI` (`ECE = 0.2206`), and the conservative 5-member `Ensemble` collapses below the coverage floor for `>=50%` OOD targets (`ECE = 0.3924` on CORD / `0.3947` on DocVQA), illustrating a clear trade-off between conformal precision stability and unthresholded OOD probability sharpness.
+
+
+## Phase 16 — Multi-Genre LoRA-NLI, Residual Deep Ensembles & Shift-Weighted Conformal Risk Control (`TRUSTDOC-LORA-NLI-MG-001`, `TRUSTDOC-MULTIGENRE-OOD-001`)
+
+Configuration: [multigenre_lora_and_shift_conformal.yaml](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/configs/experiments/multigenre_lora_and_shift_conformal.yaml).
+
+### A. Compute-Matched Multi-Genre LoRA-NLI Training (`TRUSTDOC-LORA-NLI-MG-001`)
+
+- Prepared strictly zero-test-overlap training data: `100` disjoint **CORD-v2 validation** receipts (`543` QA queries: `353` ans / `190` unans) + `150` disjoint **DocVQA train** docs (`231` QA queries: `150` ans / `81` unans, all test IDs excluded) + `119` FUNSD train docs.
+- Trained `cross-encoder/nli-deberta-v3-small` with identical rank-8 LoRA budget (**`149,763 / 142,044,675 = 0.1054%`** trainable params; `2,235` balanced pairs: FUNSD `1,020` + CORD `853` + DocVQA `362`; `383` internal dev pairs) for `620.1s` on CPU, reaching **`0.8258`** internal dev AUROC and merging into `artifacts/models/lora_nli_verifier_multigenre`.
+
+### B. Elimination of Cross-Genre Calibration Drift (FUNSD Val Reliability Weights Frozen)
+
+| Benchmark (`RapidOCR`) | Method | ECE ↓ | Brier ↓ | AURC ↓ | AUROC ↑ | Risk@30% ↓ | Valid False NLI ↓ |
+|---|---|---:|---:|---:|---:|---:|---:|
+| FUNSD Test (`N=898`) | `6_funsd_lora_nli_linear` | 0.0329 | **0.1333** | **0.4017** | 0.9084 | **0.2926** | 56 |
+| FUNSD Test (`N=898`) | **`9_multigenre_lora_nli_linear`** | **0.0261** | 0.1372 | 0.4133 | 0.9166 | 0.3043 | **36** |
+| FUNSD Test (`N=898`) | `10_multigenre_lora_nli_res_ens` | 0.0518 | 0.1441 | 0.4292 | **0.9381** | 0.3101 | **36** |
+| CORD OOD (`N=520`) | `6_funsd_lora_nli_linear` | 0.1952 | 0.2528 | 0.2667 | 0.7848 | 0.1786 | 104 |
+| CORD OOD (`N=520`) | `9_multigenre_lora_nli_linear` | **0.0548** | 0.1857 | 0.2525 | 0.8420 | 0.1242 | **45** |
+| **CORD OOD (`N=520`)** | **`10_multigenre_lora_nli_res_ens`** | 0.0552 | **0.1632** | **0.2464** | **0.8695** | **0.1037** | **45** |
+| DocVQA OOD (`N=308`) | `6_funsd_lora_nli_linear` | 0.2654 | 0.2898 | 0.3192 | 0.7853 | 0.2812 | 120 |
+| DocVQA OOD (`N=308`) | `9_multigenre_lora_nli_linear` | 0.1499 | 0.2243 | **0.3033** | **0.8111** | **0.2043** | **65** |
+| **DocVQA OOD (`N=308`)** | **`10_multigenre_lora_nli_res_ens`** | **0.0944** | **0.2111** | 0.3093 | 0.8094 | 0.2708 | **65** |
+
+- **Bootstrap Significance (`2,000` resamples)**: Multi-Genre LoRA-NLI improves Brier significantly over Base across all 3 benchmarks (`p = 0.0` FUNSD & CORD, `p = 0.013` DocVQA), and significantly beats BOTH unfinetuned Pipe NLI (`p = 0.0`) and single-genre FUNSD-Only LoRA-NLI (`p = 0.0`) on CORD and DocVQA.
+- **Residual Skip Ensemble Fix**: Adding the linear skip connection (`W_skip x + 0.5 tanh(MLP(x))`) and mild label smoothing (`0.03`) completely prevented the OOD logit collapse seen earlier (`ECE 0.3947 -> 0.0944` on DocVQA; `0.3924 -> 0.0552` on CORD).
+
+### C. Standard vs. Covariate-Shift Weighted Split Conformal Risk Control (`alpha=0.05`)
+
+- **DocVQA OOD Shift**: Standard Split CRC (`threshold=0.115 / 0.175`) violated the $\alpha=0.05$ risk target (`0.1266–0.1461` empirical hallucination). **Covariate-Shift Weighted Split CRC** (`WeightedConformalRiskController`, domain weights from unlabeled 14 verification signals only) raised thresholds (`0.630` linear / `0.580` ensemble), restoring strict empirical safety (**`0.0032` risk / `91.67%` precision** linear; **`0.0000` risk / `89.47%` precision** ensemble).
+- **Honest Boundary on Moderate Receipt Shift (`CORD`, `alpha=0.05`)**: On CORD, the linear logistic domain classifier over the 14 verification signals assigned weights close to `1.0` (`threshold=0.115 / 0.175` unchanged -> `0.1154–0.1269` empirical risk at loose `alpha=0.05`), showing that visual/layout-embedding density ratios (beyond scalar verification features) are needed to adjust moderate shifts, while strict `alpha=0.01` Ensemble CRC still meets `< 0.01` safety (`0.0038` risk at `84.79%` precision).

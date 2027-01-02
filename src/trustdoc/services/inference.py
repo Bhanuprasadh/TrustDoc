@@ -24,9 +24,11 @@ from trustdoc.schemas import (
 )
 from trustdoc.verification import NLIVerifier
 
-DEFAULT_ESTIMATOR_PATH = Path("artifacts/models/trustdoc_reliability_rapidocr_v2.joblib")
+DEFAULT_ESTIMATOR_PATH = Path("artifacts/models/trustdoc_reliability_rapidocr_v3.joblib")
+V2_ESTIMATOR_PATH = Path("artifacts/models/trustdoc_reliability_rapidocr_v2.joblib")
 FALLBACK_ESTIMATOR_PATH = Path("artifacts/models/trustdoc_reliability_rapidocr.joblib")
-DEFAULT_LORA_NLI_DIR = Path("artifacts/models/lora_nli_verifier")
+DEFAULT_LORA_NLI_DIR = Path("artifacts/models/lora_nli_verifier_multigenre")
+FALLBACK_LORA_NLI_DIR = Path("artifacts/models/lora_nli_verifier")
 
 
 class InferenceService:
@@ -40,12 +42,14 @@ class InferenceService:
         pipeline: TrustDocPipeline | None = None,
         qa_callable: Callable[[QAExample, list[RetrievedRegion], int, int], QAPrediction]
         | None = None,
-        lora_nli_dir: Path | None = DEFAULT_LORA_NLI_DIR,
+        lora_nli_dir: Path | None = None,
     ):
         if estimator_path is not None:
             resolved_est = estimator_path
         elif DEFAULT_ESTIMATOR_PATH.is_file():
             resolved_est = DEFAULT_ESTIMATOR_PATH
+        elif V2_ESTIMATOR_PATH.is_file():
+            resolved_est = V2_ESTIMATOR_PATH
         else:
             resolved_est = FALLBACK_ESTIMATOR_PATH
         self.estimator_path = resolved_est
@@ -53,7 +57,12 @@ class InferenceService:
         self._ocr_extractor = ocr_extractor
         self._pipeline = pipeline
         self._qa_callable = qa_callable
-        self.lora_nli_dir = lora_nli_dir
+        if lora_nli_dir is not None:
+            self.lora_nli_dir: Path | None = lora_nli_dir
+        elif DEFAULT_LORA_NLI_DIR.is_dir():
+            self.lora_nli_dir = DEFAULT_LORA_NLI_DIR
+        else:
+            self.lora_nli_dir = FALLBACK_LORA_NLI_DIR
         self._ocr_lock = RLock()
         self._pipeline_lock = RLock()
 

@@ -4,6 +4,7 @@ from torch import nn
 
 from trustdoc.core.conformal import (
     SplitConformalRiskController,
+    WeightedConformalRiskController,
     evaluate_conformal_threshold,
 )
 from trustdoc.core.reliability import ALL_SIGNAL_COLUMNS
@@ -143,3 +144,20 @@ def test_structured_verification_premise_and_statistics():
 
     mc = mcnemar_test(a, b)
     assert mc["b_only"] == 6.0 and mc["a_only"] == 0.0 and mc["p_value"] < 0.05
+
+
+def test_weighted_conformal_risk_control_under_covariate_shift():
+    rng = np.random.default_rng(123)
+    n_cal, n_tgt = 250, 200
+    x_cal = rng.normal(loc=0.0, scale=1.0, size=(n_cal, 4))
+    x_tgt = rng.normal(loc=1.2, scale=1.0, size=(n_tgt, 4))
+    cal_ans = rng.random(n_cal) > 0.35
+    cal_scores = np.where(cal_ans, rng.uniform(0.55, 0.99, n_cal), rng.uniform(0.01, 0.50, n_cal))
+    cal_losses = (~cal_ans).astype(np.float64)
+
+    wcrc = WeightedConformalRiskController(max_weight=5.0, min_weight=0.2)
+    res = wcrc.calibrate_under_shift(cal_scores, cal_losses, x_cal, x_tgt, alpha=0.05)
+    assert res.mode == "weighted_covariate_shift"
+    assert 0.0 <= res.threshold <= 1.0
+    assert res.calibration_risk <= 0.05
+

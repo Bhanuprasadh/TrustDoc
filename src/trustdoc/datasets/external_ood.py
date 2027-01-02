@@ -171,6 +171,9 @@ def load_docvqa_ood_benchmark(
     unanswerable_ratio: float = 0.35,
     seed: int = 42,
     include_images: bool = False,
+    max_docs: int | None = None,
+    id_prefix: str = "docvqa_",
+    exclude_raw_ids: set[str] | None = None,
 ) -> tuple[list[ExternalDocumentRecord], list[QAExample]]:
     """Build DocVQA OOD documents and answerable + cross-document unanswerable QA pairs."""
     df = pd.read_parquet(parquet_path)
@@ -179,7 +182,11 @@ def load_docvqa_ood_benchmark(
 
     for row_idx, row in df.iterrows():
         raw_id = str(row.get("id", f"docvqa_{row_idx}")).strip() or f"docvqa_{row_idx}"
-        doc_id = f"docvqa_{raw_id}"
+        if exclude_raw_ids and raw_id in exclude_raw_ids:
+            continue
+        doc_id = f"{id_prefix}{raw_id}"
+        if doc_id not in docs_by_id and max_docs is not None and len(docs_by_id) >= max_docs:
+            continue
         img_payload = row["image"]
         img_bytes = img_payload["bytes"] if isinstance(img_payload, dict) else bytes(img_payload)
         with Image.open(io.BytesIO(img_bytes)) as img:
@@ -281,15 +288,19 @@ def load_cord_ood_benchmark(
     unanswerable_ratio: float = 0.35,
     seed: int = 42,
     include_images: bool = False,
+    max_docs: int | None = None,
+    id_prefix: str = "cord_",
 ) -> tuple[list[ExternalDocumentRecord], list[QAExample]]:
     """Build CORD receipt OOD documents with natively present and absent field QA pairs."""
     df = pd.read_parquet(parquet_path)
+    if max_docs is not None and len(df) > max_docs:
+        df = df.iloc[:max_docs]
     docs: list[ExternalDocumentRecord] = []
     answerable: list[QAExample] = []
     absent_candidates: list[QAExample] = []
 
     for row_idx, row in df.iterrows():
-        doc_id = f"cord_{row_idx:04d}"
+        doc_id = f"{id_prefix}{row_idx:04d}"
         img_payload = row["image"]
         img_bytes = img_payload["bytes"] if isinstance(img_payload, dict) else bytes(img_payload)
         with Image.open(io.BytesIO(img_bytes)) as img:

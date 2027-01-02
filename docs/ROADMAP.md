@@ -40,6 +40,7 @@ Status legend: `[x]` completed, `[-]` partially completed / in progress, `[ ]` p
 - [x] **Phase 13 — Thesis and research manuscript** ([manuscript.md](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/research/paper/manuscript.md), [manuscript.tex](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/research/paper/manuscript.tex), [thesis.md](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/research/thesis/thesis.md)).
 - [x] **Phase 14 — Full-stack application & reproducibility verification** (FastAPI + React/TypeScript workbench, SQLite/PostgreSQL persistence, locked zero-leakage verification).
 - [x] **Phase 15 — Structure-aware LoRA-NLI, Deep Uncertainty, Conformal Risk Control & Zero-Shot OOD Transfer** (`TRUSTDOC-LORA-NLI-001`, `TRUSTDOC-CONFORMAL-OOD-001`, `CORD-v2` + `DocVQA` zero-shot OOD benchmarks, publication figures, and ACL/EMNLP LaTeX manuscript).
+- [x] **Phase 16 — Multi-Genre LoRA-NLI, Residual Skip Ensembles & Shift-Weighted Conformal Risk Control** (`TRUSTDOC-LORA-NLI-MG-001`, `TRUSTDOC-MULTIGENRE-OOD-001`, elimination of DocVQA/CORD cross-genre ECE drift, Weighted Split CRC covariate shift bounds, Figure 4, and full [thesis.md](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/research/thesis/thesis.md) + live app sync).
 
 ## Continuous Activities
 
