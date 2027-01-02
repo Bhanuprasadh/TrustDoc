@@ -383,6 +383,11 @@ class DocumentService:
                     f"Document '{doc_id}' is not ready for QA (status={record.status})"
                 )
             sorted_pages = sorted(record.pages, key=lambda p: p.page_number)
+            chat_history = [
+                (item.question, item.predicted_answer)
+                for item in record.qa_history[-3:]
+                if item.predicted_answer.strip()
+            ]
             if request.page_number is not None:
                 page_rec = next(
                     (p for p in sorted_pages if p.page_number == request.page_number), None
@@ -421,6 +426,7 @@ class DocumentService:
                 question=request.question.strip(),
                 tau_low=request.tau_low,
                 tau_high=request.tau_high,
+                chat_history=chat_history,
             )
         )
 

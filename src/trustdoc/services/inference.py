@@ -1,3 +1,4 @@
+import logging
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -17,6 +18,13 @@ from trustdoc.ocr import (
     reconstruct_ocr_document,
 )
 from trustdoc.pipeline import PipelineResponse, TrustDocPipeline
+from trustdoc.qa import GroundedQwenGenerator
+from trustdoc.retrieval import (
+    BM25Retriever,
+    DenseMiniLMRetriever,
+    build_ocr_regions,
+    expand_with_spatial_neighbors,
+)
 from trustdoc.schemas import (
     OCRDocumentResult,
     QAExample,
@@ -25,13 +33,14 @@ from trustdoc.schemas import (
     TrustDecisionRecord,
     VerificationSignals,
 )
-from trustdoc.verification import NLIVerifier
+from trustdoc.verification import NLIVerifier, build_verification_hypothesis
 
 DEFAULT_ESTIMATOR_PATH = Path("artifacts/models/trustdoc_reliability_rapidocr_v3.joblib")
 V2_ESTIMATOR_PATH = Path("artifacts/models/trustdoc_reliability_rapidocr_v2.joblib")
 FALLBACK_ESTIMATOR_PATH = Path("artifacts/models/trustdoc_reliability_rapidocr.joblib")
 DEFAULT_LORA_NLI_DIR = Path("artifacts/models/lora_nli_verifier_multigenre")
 FALLBACK_LORA_NLI_DIR = Path("artifacts/models/lora_nli_verifier")
+logger = logging.getLogger(__name__)
 
 
 class InferenceService:
@@ -46,6 +55,8 @@ class InferenceService:
         qa_callable: Callable[[QAExample, list[RetrievedRegion], int, int], QAPrediction]
         | None = None,
         lora_nli_dir: Path | None = None,
+        generator: GroundedQwenGenerator | None = None,
+        enable_generative_qa: bool | None = None,
     ):
         if estimator_path is not None:
             resolved_est = estimator_path
@@ -66,6 +77,17 @@ class InferenceService:
             self.lora_nli_dir = DEFAULT_LORA_NLI_DIR
         else:
             self.lora_nli_dir = FALLBACK_LORA_NLI_DIR
+
+        if enable_generative_qa is not None:
+            self.enable_generative_qa = enable_generative_qa
+        else:
+            self.enable_generative_qa = generator is not None or qa_callable is None
+        self._generator: GroundedQwenGenerator | None = (
+            generator
+            if generator is not None
+            else (GroundedQwenGenerator(device=device) if self.enable_generative_qa else None)
+        )
+        self._dense_retriever: DenseMiniLMRetriever | None = None
         self._ocr_lock = RLock()
         self._pipeline_lock = RLock()
 
@@ -116,11 +138,16 @@ class InferenceService:
             return self._pipeline
 
     def warmup(self) -> None:
-        """Pre-load OCR engine, QA model, and NLI verifier cleanly in the background."""
+        """Pre-load OCR engine, QA model, NLI verifier, and optional local LLM cleanly."""
         _ = self._get_ocr_extractor().engine
         if self.estimator_path.is_file():
             pipeline = self._get_pipeline()
             pipeline.nli_verifier._ensure_loaded()
+        if self._generator is not None:
+            try:
+                self._generator._ensure_loaded()
+            except Exception as exc:  # noqa: BLE001 - optional warm start should not abort server
+                logger.warning("Local generative model warm-up skipped: %s", exc)
 
     def extract_page_ocr(self, image_path: Path, document_id: str) -> OCRDocumentResult:
         extractor = self._get_ocr_extractor()
@@ -204,6 +231,19 @@ class InferenceService:
         )
 
         elapsed_ms = (perf_counter() - t0) * 1000.0
+        latencies: dict[str, float] = {"total_ms": elapsed_ms}
+        if self._generator is not None and self.enable_generative_qa and clean_lines:
+            excerpts = self._format_visual_rows(reconstructed_ocr, page_number=1, max_rows=28)
+            try:
+                gen = self._generator.summarize_document(excerpts, pairs, page_count=1)
+                if not gen.abstained and gen.text:
+                    convo = gen.text
+                    summary_answer = gen.text.splitlines()[0].strip()
+                    latencies["llm_generation_ms"] = gen.latency_ms
+                    latencies["total_ms"] += gen.latency_ms
+            except Exception as exc:  # noqa: BLE001 - fall back to structured field summary on error
+                logger.warning("Generative summary fallback triggered: %s", exc)
+
         record = TrustDecisionRecord(
             example_id=f"{reconstructed_ocr.document_id}_summary",
             document_id=reconstructed_ocr.document_id,
@@ -220,9 +260,106 @@ class InferenceService:
             anchor_box=anchor_box,
             answer_box=answer_box,
             evidence_premise=excerpt,
-            stage_latencies_ms={"total_ms": elapsed_ms},
+            stage_latencies_ms=latencies,
         )
         return resp, convo
+
+    def _format_visual_rows(
+        self,
+        ocr_doc: OCRDocumentResult,
+        page_number: int = 1,
+        max_rows: int = 24,
+        y_tolerance: float = 12.0,
+    ) -> list[str]:
+        """Group reading-order OCR lines into visual rows preserving 2D column context."""
+        clean_lines = [
+            ln for ln in ocr_doc.lines if ln.text.strip() and not is_noise_header_line(ln.text)
+        ]
+        if not clean_lines:
+            clean_lines = [ln for ln in ocr_doc.lines if ln.text.strip()]
+        if not clean_lines:
+            return []
+
+        ordered = sorted(clean_lines, key=lambda ln: (ln.box.y1, ln.box.x1))
+        rows: list[list[Any]] = []
+        for ln in ordered:
+            if rows and abs(ln.box.center[1] - rows[-1][0].box.center[1]) <= y_tolerance:
+                rows[-1].append(ln)
+            else:
+                rows.append([ln])
+
+        formatted: list[str] = []
+        for row in rows[:max_rows]:
+            row_sorted = sorted(row, key=lambda ln: ln.box.x1)
+            pieces: list[str] = []
+            for ln in row_sorted:
+                t = ln.text.strip()
+                if not t:
+                    continue
+                t = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", t)
+                t = re.sub(r"(?<=[A-Za-z])(?=\d)", " ", t)
+                t = re.sub(r"(?<=\d)(?=[A-Z])", " ", t)
+                t = re.sub(r",(?=[A-Za-z0-9])", ", ", t)
+                pieces.append(t)
+            row_text = " | ".join(pieces)
+            if row_text:
+                formatted.append(f"[Page {page_number}] {row_text}")
+        return formatted
+
+    def _select_focused_ocr(
+        self,
+        reconstructed_ocr: OCRDocumentResult,
+        question: str,
+        top_k: int = 14,
+        word_threshold: int = 300,
+    ) -> tuple[OCRDocumentResult, list[RetrievedRegion]]:
+        regions = build_ocr_regions(reconstructed_ocr)
+        if not regions:
+            return reconstructed_ocr, []
+
+        total_words = sum(len(ln.text.split()) for ln in reconstructed_ocr.lines)
+        if self._qa_callable is not None:
+            bm25 = BM25Retriever(regions)
+            seeds = bm25.retrieve(question, top_k=min(6, len(regions)))
+            expanded = expand_with_spatial_neighbors(seeds, regions, max_total=min(top_k, len(regions)))
+            return reconstructed_ocr, sorted(
+                expanded, key=lambda item: (item.region.box.y1, item.region.box.x1)
+            )
+
+        bm25 = BM25Retriever(regions)
+        seeds = bm25.retrieve(question, top_k=min(6, len(regions)))
+        if (not seeds or seeds[0].score <= 0.0) and len(regions) > 4:
+            try:
+                if self._dense_retriever is None:
+                    self._dense_retriever = DenseMiniLMRetriever(device=self.device)
+                region_embs = self._dense_retriever.encode_texts([r.text for r in regions])
+                dense_seeds = self._dense_retriever.retrieve_from_embeddings(
+                    question, regions, region_embs, top_k=min(6, len(regions))
+                )
+                if dense_seeds:
+                    seeds = dense_seeds
+            except Exception as exc:  # noqa: BLE001 - BM25 fallback remains active if MiniLM fails
+                logger.debug("Dense retrieval fallback skipped: %s", exc)
+
+        expanded = expand_with_spatial_neighbors(seeds, regions, max_total=min(top_k, len(regions)))
+        expanded_sorted = sorted(
+            expanded,
+            key=lambda item: (item.region.box.y1, item.region.box.x1),
+        )
+
+        if total_words <= word_threshold:
+            return reconstructed_ocr, expanded_sorted
+
+        kept_ids = {item.region.region_id for item in expanded_sorted}
+        focused_lines = [
+            ln
+            for idx, ln in enumerate(reconstructed_ocr.lines)
+            if f"{reconstructed_ocr.document_id}_ocr_{idx}" in kept_ids
+        ]
+        if not focused_lines:
+            return reconstructed_ocr, expanded_sorted
+        focused_ocr = reconstructed_ocr.model_copy(update={"lines": focused_lines})
+        return focused_ocr, expanded_sorted
 
     def answer_page_question(
         self,
@@ -231,6 +368,8 @@ class InferenceService:
         question: str,
         tau_low: float | None = None,
         tau_high: float | None = None,
+        page_number: int = 1,
+        chat_history: list[tuple[str, str]] | None = None,
     ) -> tuple[PipelineResponse, float, float, str]:
         pipeline = self._get_pipeline()
         effective_low = pipeline.tau_low if tau_low is None else tau_low
@@ -248,11 +387,12 @@ class InferenceService:
             )
             return summary_resp, effective_low, effective_high, convo
 
+        focused_ocr, retrieved_regions = self._select_focused_ocr(reconstructed_ocr, question)
         response: Any = pipeline.run_on_image(
             image_path=image_path,
             question=question,
             document_id=reconstructed_ocr.document_id,
-            cached_ocr=reconstructed_ocr,
+            cached_ocr=focused_ocr,
             qa_callable=self._qa_callable,
             tau_low=effective_low,
             tau_high=effective_high,
@@ -296,7 +436,111 @@ class InferenceService:
                     rec = sec_rec
                     section_items = list(sec["items"])
 
-        if section_items and rec.decision != "ABSTAIN":
+        # Evidence-grounded GPT-style synthesis & cross-verification when local LLM is active
+        llm_reply: str | None = None
+        if self._generator is not None and self.enable_generative_qa:
+            total_words = sum(len(ln.text.split()) for ln in reconstructed_ocr.lines)
+            if total_words <= 450:
+                excerpts = self._format_visual_rows(reconstructed_ocr, page_number=page_number, max_rows=24)
+            else:
+                excerpts = self._format_visual_rows(reconstructed_ocr, page_number=page_number, max_rows=8)
+                seen_ex = set(excerpts)
+                for item in retrieved_regions[:14]:
+                    txt = item.region.text.strip()
+                    line_s = f"[Page {page_number}] {txt}"
+                    if txt and line_s not in seen_ex:
+                        excerpts.append(line_s)
+                        seen_ex.add(line_s)
+            kv_pairs = extract_key_value_pairs(reconstructed_ocr)
+            q_low = question.lower()
+            is_multipart_or_open = any(
+                marker in q_low
+                for marker in (
+                    " and ",
+                    "what about",
+                    "explain",
+                    "describe",
+                    "why ",
+                    "how ",
+                    "compare",
+                    "list ",
+                    "detail",
+                    "overview",
+                )
+            )
+            hint = (
+                rec.predicted_answer
+                if (rec.decision != "ABSTAIN" and not is_multipart_or_open)
+                else None
+            )
+            try:
+                gen = self._generator.answer_from_context(
+                    question=question,
+                    evidence_excerpts=excerpts,
+                    key_value_pairs=kv_pairs,
+                    extracted_hint=hint,
+                    chat_history=chat_history,
+                )
+                response.stage_latencies_ms["llm_generation_ms"] = gen.latency_ms
+                response.stage_latencies_ms["total_ms"] = (
+                    response.stage_latencies_ms.get("total_ms", 0.0) + gen.latency_ms
+                )
+                if gen.abstained:
+                    if rec.decision != "ANSWER":
+                        rec = rec.model_copy(update={"decision": "ABSTAIN", "predicted_answer": ""})
+                        response = response.model_copy(update={"decision_record": rec})
+                else:
+                    row_ctx = " | ".join(
+                        e.removeprefix(f"[Page {page_number}] ").strip() for e in excerpts[:10]
+                    )
+                    premise_ctx = row_ctx or response.evidence_premise
+                    hyp = build_verification_hypothesis(question, gen.text[:240])
+                    entail, contra = pipeline.nli_verifier.score_pairs([(premise_ctx[:480], hyp)])[0]
+                    if rec.decision != "ABSTAIN":
+                        if entail >= contra - 0.15:
+                            llm_reply = gen.text
+                    elif entail > contra and retrieved_regions:
+                        q_toks = {t for t in re.findall(r"[a-z0-9]+", question.lower()) if len(t) >= 3}
+                        ctx_toks = set(re.findall(r"[a-z0-9]+", premise_ctx.lower()))
+                        overlap = (
+                            sum(1.0 for t in q_toks if t in ctx_toks) / len(q_toks)
+                            if q_toks
+                            else 0.0
+                        )
+                        if overlap >= 0.20 or entail >= 0.45:
+                            promoted_rel = float(
+                                min(0.90, max(rec.reliability_score, 0.55 * entail + 0.30 * overlap))
+                            )
+                            promoted_dec = apply_selective_policy(
+                                promoted_rel,
+                                has_answer=True,
+                                tau_low=effective_low,
+                                tau_high=effective_high,
+                            )
+                            if promoted_dec != "ABSTAIN":
+                                top_reg = retrieved_regions[0].region
+                                rec = rec.model_copy(
+                                    update={
+                                        "predicted_answer": gen.text,
+                                        "reliability_score": promoted_rel,
+                                        "decision": promoted_dec,
+                                    }
+                                )
+                                response = response.model_copy(
+                                    update={
+                                        "decision_record": rec,
+                                        "anchor_box": response.anchor_box or top_reg.box,
+                                        "answer_box": response.answer_box or top_reg.box,
+                                        "evidence_premise": premise_ctx[:350],
+                                    }
+                                )
+                                llm_reply = gen.text
+            except Exception as exc:  # noqa: BLE001 - keep verified extractive reply if local LLM fails
+                logger.warning("Generative QA fallback triggered: %s", exc)
+
+        if llm_reply:
+            convo = llm_reply
+        elif section_items and rec.decision != "ABSTAIN":
             bullets = "\n".join(f"- {item}" for item in section_items)
             convo = (
                 f"**Grounded Details Extracted from Document** "
@@ -322,6 +566,7 @@ class InferenceService:
         question: str,
         tau_low: float | None = None,
         tau_high: float | None = None,
+        chat_history: list[tuple[str, str]] | None = None,
     ) -> tuple[int, PipelineResponse, float, float, str]:
         """Search single-page or multi-page documents and return the strongest grounded page result."""
         if not pages:
@@ -334,6 +579,8 @@ class InferenceService:
                 question=question,
                 tau_low=tau_low,
                 tau_high=tau_high,
+                page_number=pnum,
+                chat_history=chat_history,
             )
             return pnum, resp, low, high, convo
 
@@ -351,8 +598,10 @@ class InferenceService:
         ]
 
         if is_summary_intent(question):
+            all_fields_dicts: list[dict[str, Any]] = []
             all_fields: list[str] = []
             page_highlights: list[str] = []
+            llm_excerpts: list[str] = []
             total_lines = 0
             confs: list[float] = []
             for pnum, rdoc, _ in reconstructed_pages:
@@ -362,6 +611,7 @@ class InferenceService:
                 for p in pairs[:4]:
                     if len(all_fields) < 10:
                         all_fields.append(f"- Page {pnum} · {p['key']}: {p['value']}")
+                        all_fields_dicts.append({"key": f"Page {pnum} {p['key']}", "value": p["value"]})
                 clean = [
                     ln.text
                     for ln in rdoc.lines
@@ -369,12 +619,29 @@ class InferenceService:
                 ]
                 if clean:
                     page_highlights.append(f"- **Page {pnum}:** {' · '.join(clean[:3])}")
+                    llm_excerpts.extend(f"[Page {pnum}] {ln}" for ln in clean[:4])
 
             mean_conf = sum(confs) / len(confs)
             first_pnum, first_doc, _ = reconstructed_pages[0]
             base_resp, _ = self._synthesize_summary_response(
                 first_doc, effective_low, effective_high
             )
+            if self._generator is not None and self.enable_generative_qa and llm_excerpts:
+                try:
+                    gen = self._generator.summarize_document(
+                        llm_excerpts[:16],
+                        all_fields_dicts,
+                        page_count=len(reconstructed_pages),
+                    )
+                    if not gen.abstained and gen.text:
+                        base_resp.stage_latencies_ms["llm_generation_ms"] = gen.latency_ms
+                        base_resp.stage_latencies_ms["total_ms"] = (
+                            base_resp.stage_latencies_ms.get("total_ms", 0.0) + gen.latency_ms
+                        )
+                        return first_pnum, base_resp, effective_low, effective_high, gen.text
+                except Exception as exc:  # noqa: BLE001 - fall back to structured overview on LLM error
+                    logger.warning("Multi-page generative summary fallback triggered: %s", exc)
+
             header_text = (
                 f"**Multi-Page Document Overview** ({len(reconstructed_pages)} pages · "
                 f"{total_lines} text regions · {mean_conf * 100:.1f}% text confidence)"
@@ -410,6 +677,8 @@ class InferenceService:
                 question=question,
                 tau_low=effective_low,
                 tau_high=effective_high,
+                page_number=pnum,
+                chat_history=chat_history,
             )
             rec = resp.decision_record
             key = (decision_rank.get(rec.decision, 0), float(rec.reliability_score), -pnum)

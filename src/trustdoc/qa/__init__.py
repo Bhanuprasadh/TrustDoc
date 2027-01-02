@@ -3,6 +3,10 @@ from trustdoc.qa.funsd_qa import (
     clean_question_label,
     format_qa_prompt,
 )
+from trustdoc.qa.generator import (
+    GeneratedQAAnswer,
+    GroundedQwenGenerator,
+)
 from trustdoc.qa.metrics import (
     anls_score,
     evaluate_qa_predictions,
@@ -18,6 +22,8 @@ from trustdoc.qa.models import (
 
 __all__ = [
     "ExtractiveQABaseline",
+    "GeneratedQAAnswer",
+    "GroundedQwenGenerator",
     "LayoutLMDocQABaseline",
     "anls_score",
     "build_funsd_qa_examples",
