@@ -151,4 +151,6 @@ export interface ExperimentOverviewResponse {
   lora_efficiency: Array<Record<string, unknown>>
   degradation_benchmark: Array<Record<string, unknown>>
   error_analysis_summary: Record<string, unknown>
+  conformal_risk_audit?: Array<Record<string, unknown>>
+  ood_transfer_metrics?: Record<string, Array<Record<string, unknown>>>
 }

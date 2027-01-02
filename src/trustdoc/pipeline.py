@@ -31,6 +31,7 @@ from trustdoc.schemas import (
 )
 from trustdoc.verification import (
     NLIVerifier,
+    build_structured_verification_premise,
     build_verification_hypothesis,
     build_verification_premise,
     compute_answer_grounding_signals,
@@ -63,6 +64,7 @@ class TrustDocPipeline:
         tau_low: float = 0.35,
         tau_high: float = 0.65,
         device: str = "cpu",
+        structured_premise: bool = False,
     ):
         self.reliability_estimator = reliability_estimator
         self.ocr_extractor = ocr_extractor or RapidOCRExtractor()
@@ -70,6 +72,7 @@ class TrustDocPipeline:
         self.nli_verifier = nli_verifier or NLIVerifier(device=device)
         self.tau_low = tau_low
         self.tau_high = tau_high
+        self.structured_premise = structured_premise
 
     def save_estimator(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -167,7 +170,11 @@ class TrustDocPipeline:
         premise = ""
         entail, contra = 0.0, 0.0
         if has_ans > 0.5:
-            premise = build_verification_premise(anchor_reg, ans_reg, regions)
+            premise = (
+                build_structured_verification_premise(anchor_reg, ans_reg, regions)
+                if self.structured_premise
+                else build_verification_premise(anchor_reg, ans_reg, regions)
+            )
             hypothesis = build_verification_hypothesis(question, qa_pred.predicted_answer)
             entail, contra = self.nli_verifier.score_pairs([(premise, hypothesis)])[0]
         latencies["verification_and_nli_ms"] = (perf_counter() - t2) * 1000.0

@@ -375,6 +375,9 @@ export function EvaluationDashboard({ overview, loading }: EvaluationDashboardPr
       {/* Tabs: Entities, LoRA/Degradation, Error Analysis */}
       <Tabs defaultValue="entities" className="space-y-4">
         <TabsList>
+          <TabsTrigger value="conformal_ood">
+            Conformal Risk Control &amp; Out-of-Distribution Transfer
+          </TabsTrigger>
           <TabsTrigger value="entities">
             Entity Classification Modalities ({splitTrack === 'test' ? 'Held-Out Test' : 'Validation'})
           </TabsTrigger>
@@ -383,6 +386,106 @@ export function EvaluationDashboard({ overview, loading }: EvaluationDashboardPr
           </TabsTrigger>
           <TabsTrigger value="errors">Held-Out Test Error Case Studies</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="conformal_ood" className="grid gap-6 lg:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>Split Conformal Risk Control Audit (Finite-Sample Hallucination Bounds)</CardTitle>
+            </CardHeader>
+            <CardContent className="overflow-x-auto p-0">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-neutral-200 bg-neutral-50 text-[11px] text-neutral-500">
+                  <tr>
+                    <th className="px-4 py-2 font-medium">Dataset &amp; Verifier</th>
+                    <th className="px-3 py-2 text-right font-medium">Target Risk Alpha</th>
+                    <th className="px-3 py-2 text-right font-medium">Empirical Hallucination</th>
+                    <th className="px-3 py-2 text-right font-medium">Valid Precision</th>
+                    <th className="px-3 py-2 text-right font-medium">Coverage</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-100 font-mono">
+                  {(overview.conformal_risk_audit ?? [])
+                    .filter((r) => asString(r.model) === 'lora_linear' || asString(r.alpha) === '0.03')
+                    .slice(0, 12)
+                    .map((row, idx) => (
+                      <tr key={idx}>
+                        <td className="px-4 py-2 font-sans text-neutral-800">
+                          {asString(row.dataset)} ({asString(row.model)})
+                        </td>
+                        <td className="px-3 py-2 text-right">{formatMetric(asNumber(row.alpha), 2)}</td>
+                        <td className="px-3 py-2 text-right">
+                          {formatMetric(asNumber(row.uncond_hallucination_rate), 4)}
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          {formatPercent(asNumber(row.valid_precision), 1)}
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          {formatPercent(asNumber(row.coverage), 1)}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                Zero-Shot Out-of-Distribution Transfer (Trained on FUNSD Only → CORD Receipts &amp; Document Visual Question Answering)
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="overflow-x-auto p-0">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-neutral-200 bg-neutral-50 text-[11px] text-neutral-500">
+                  <tr>
+                    <th className="px-4 py-2 font-medium">Out-of-Distribution Benchmark</th>
+                    <th className="px-3 py-2 text-right font-medium">Method</th>
+                    <th className="px-3 py-2 text-right font-medium">Risk-Coverage Area</th>
+                    <th className="px-3 py-2 text-right font-medium">Detection Area Under ROC</th>
+                    <th className="px-3 py-2 text-right font-medium">Unsupported at 30% Coverage</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-100 font-mono">
+                  {[
+                    ...(
+                      (overview.ood_transfer_metrics?.cord_ood_rapidocr ?? []) as Array<
+                        Record<string, unknown>
+                      >
+                    ).map(
+                      (r): Record<string, unknown> => ({
+                        ...r,
+                        bench: 'CORD Receipts (Text Recognition)',
+                      }),
+                    ),
+                    ...(
+                      (overview.ood_transfer_metrics?.docvqa_ood_rapidocr ?? []) as Array<
+                        Record<string, unknown>
+                      >
+                    ).map(
+                      (r): Record<string, unknown> => ({
+                        ...r,
+                        bench: 'Document Visual Question Answering',
+                      }),
+                    ),
+                  ].map((row, idx) => (
+                    <tr key={idx}>
+                      <td className="px-4 py-2 font-sans text-neutral-800">{asString(row.bench)}</td>
+                      <td className="px-3 py-2 text-right font-sans">{asString(row.method)}</td>
+                      <td className="px-3 py-2 text-right">{formatMetric(asNumber(row.selective_aurc), 4)}</td>
+                      <td className="px-3 py-2 text-right">
+                        {formatMetric(asNumber(row.answerable_detection_auroc), 4)}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        {formatPercent(asNumber(row.unsupported_at_cov_30), 2)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </CardContent>
+          </Card>
+        </TabsContent>
 
         <TabsContent value="entities">
           <Card>

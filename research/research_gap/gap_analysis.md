@@ -1,37 +1,25 @@
 # Research Gap Analysis
 
-**Status:** Literature-grounded research gap established (`2027-01-01`, based on systematic review of `P001`–`P014`). Experimental validation pending.
+**Status:** Expanded literature-grounded gap analysis (`2027-01-02`, spanning `P001`–`P023`).
+**Central Research Question:** *How can deep learning systems understand documents while providing reliable, calibrated and evidence-supported predictions?*
 
 ## 1. Established Findings from Existing Literature
 
-1. **Multimodal Layout Matters, OCR Propagates Errors** (`LayoutLM`, `LayoutLMv3`, `Donut`): Combining text and 2D spatial layout significantly outperforms text-only encoders on noisy forms (`FUNSD`), while OCR-free generative models avoid OCR failure cascades at the cost of hallucination and weaker spatial grounding.
-2. **Calibration Alone Does Not Fix Selective Ranking** (`Guo et al., 2017`; `Kamath et al., 2020`): Temperature scaling reduces `ECE`/`NLL` without altering prediction ranking (`AURC`); selective QA under domain shift requires a separate error-prediction calibrator over informative signals.
-3. **Frontier Scale & Prompting Fail on Abstention** (`AbstentionBench`, NeurIPS 2025; `VRD-UQA`, AAAI 2026): Larger models and reasoning fine-tuning fail—or even worsen by 24%—on unanswerable and layout-corrupted document queries.
-4. **Right Answer, Wrong Reason in DocRAG & DocVQA** (`MMDocRAG`, NeurIPS 2025; `DocScope`, NeurIPS 2026; `DocAttriBench`, BMVC 2026; `M3Grounder`, CVPR 2026): Even strong MLLMs ground answers poorly (`Complete@Correct <= 29–38.3%`), and fine-grained grounders do not model uncertainty, calibration, or abstention.
+1. **Multimodal Layout Matters, OCR Propagates Errors** (`LayoutLM`, `LayoutLMv3`, `LiLT`, `Donut`, `CORD`): Combining text and 2D spatial structure dramatically improves parsing and DocQA over text-only models, while OCR errors or scan blur degrade accuracy and calibration silently.
+2. **Uncertainty & Calibration Under Shift** (`Gal & Ghahramani`, `Lakshminarayanan et al.`, `Sensoy et al.`, `Guo et al.`, `Ovadia et al.`): Temperature scaling reduces in-domain `ECE` without improving selective ordering (`AURC`) and degrades under domain shift, while MC Dropout and Deep Ensembles capture epistemic spread without document-evidence alignment.
+3. **Formal Selective Risk Control** (`Geifman & El-Yaniv`, `Kamath et al.`, `Angelopoulos et al.`): Split Conformal Risk Control provides finite-sample guarantees on expected risk ($\mathbb{E}[L(T_\lambda(X), Y)] \le \alpha$) using a held-out calibration score, yet remains unexplored when fused with layout-relational document verification.
+4. **Frontier Scale Fails Abstention & Grounding** (`AbstentionBench`, `VRD-UQA`, `DUDE`, `MMDocRAG`, `DocScope`, `DocAttriBench`, `M3Grounder`): Even massive VLMs fabricate answers on unanswerable queries (`VRD-UQA`, `DUDE`) and ground answers inaccurately (`DocScope`), without lightweight edge-executable calibration.
 
 ## 2. Locked Research Gap
 
-Existing document AI literature treats **evidence grounding/attribution**, **unanswerability/abstention**, **probability calibration**, and **resource efficiency** in isolation—with recent grounding and abstention benchmarks relying predominantly on heavy cloud-scale MLLMs/VLMs.
+Existing Document AI and Trustworthy ML research remains split along three disconnects:
+- **Linear/Unfinetuned Verification Failure**: Naive pipe-concatenated NLI verification fails on structured form key-value fields (e.g., phone/date/fax tuples in our held-out FUNSD diagnostic: `471` `weak_nli_evidence_support` flags and `42` false abstentions).
+- **Heuristic Thresholds Without Risk Guarantees**: Calibrators typically report aggregate `ECE` or fixed heuristic cutoffs instead of coupling neural uncertainty, spatial evidence grounding, and **Conformal Risk Control (CRC)** to bound hallucination leakage at target tolerances $\alpha$.
+- **Single-Domain Form Evaluation**: Most lightweight selective DocQA studies evaluate only one dataset without testing **zero-shot cross-domain OOD transfer** (`FUNSD` forms → `CORD` receipts / `DUDE` multi-domain unanswerable documents) under real OCR shifts and modest CPU compute budgets.
 
-Specifically, there is a lack of **lightweight, resource-constrained document intelligence systems** that jointly fuse:
-- **Evidence relevance** (retrieval/grounding alignment between query and candidate regions),
-- **Evidence sufficiency & consistency** (entailment/verification that retrieved regions actually support the candidate answer),
-- **Document & OCR quality signals** (image degradation, OCR confidence, layout integrity), and
-- **Base predictive uncertainty** (entropy, margin, calibrated probabilities)
+## 3. Proposed TrustDoc Deep Learning & NLP Architecture
 
-into a **calibrated multi-signal reliability estimator** driving a 3-way selective policy (`ANSWER`, `REVIEW`, `ABSTAIN`) evaluated at matched coverage.
-
-## 3. Proposed TrustDoc Contribution
-
-1. **Multi-Signal Evidence-Aware Reliability Estimator**: A lightweight calibrated meta-estimator combining base predictive uncertainty, retrieved evidence relevance/sufficiency, NLI answer-evidence consistency, and document/OCR quality indicators.
-2. **Three-Way Selective Answering Policy (`ANSWER / REVIEW / ABSTAIN`)**: Separating high-confidence verified answers from ambiguous/partially supported cases (`REVIEW`) and unsupported/corrupted queries (`ABSTAIN`).
-3. **Matched-Coverage & Degradation Robustness Evaluation**: Benchmarking Risk-Coverage (`AURC`), `ECE`, `Brier`, Unsupported Answer Rate, and Unanswerability Detection under OCR errors, synthetic scan degradations, and entity/layout-perturbed unanswerable queries.
-4. **Apple-Silicon Resource-Efficient Architecture**: Comparing compact layout/text encoders and parameter-efficient (`LoRA`) or distilled verifiers against uncalibrated baselines with explicit latency, memory, and parameter budgets.
-
-## 4. Required Experimental Comparisons
-
-- Uncalibrated base model confidence (softmax max-prob / entropy).
-- Post-hoc Temperature Scaling (fit on dedicated calibration fold).
-- Evidence-verification-only filtering.
-- Learned confidence calibrator without document-quality/evidence features (`Kamath et al.` style).
-- **Proposed TrustDoc Multi-Signal Reliability Estimator** (with controlled ablations removing each signal group).
+1. **Structure-Aware Spatial Linearization + LoRA-Adapted NLI Verifier**: Encodes 2D spatial relationships (`[Field -> Candidate Value | Spatial Relation | Distance | OCR Confidence]`) and adapts `nli-deberta-v3-small` using pure-PyTorch rank-8 `LoRA` (`<1%` trainable weights) to verify claim-evidence consistency accurately on noisy structured text.
+2. **Deep Uncertainty & Multi-Signal Reliability Fusion**: Benchmarks MC Dropout predictive entropy/variance, Multi-Seed Ensembling, Neural Reliability MLP, and Multi-Signal Reliability Fusion across predictive uncertainty, evidence retrieval, spatial proximity, LoRA-NLI support, and image/OCR quality.
+3. **Conformal Risk-Controlled 3-Way Policy (`ANSWER / REVIEW / ABSTAIN`)**: Uses Split Conformal Risk Control on held-out calibration folds to select risk-bounded decision thresholds $\hat{\tau}_{\text{high}}(\alpha)$ guaranteeing unsupported hallucination risk $\le \alpha$, alongside `REVIEW` triage and `ABSTAIN`.
+4. **Multi-Dataset In-Domain & Zero-Shot OOD Evaluation**: Evaluates strict zero-leakage performance on **FUNSD**, **CORD**, and **DUDE / VRD-UQA-style unanswerable queries** with paired bootstrap 95% confidence intervals and CPU efficiency profiling.

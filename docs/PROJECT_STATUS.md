@@ -1,16 +1,16 @@
 # TrustDoc — Project Status
 
-**Last Updated:** 2027-01-01  
+**Last Updated:** 2027-01-02  
 **Active Branch:** `main`  
-**Overall Stage:** Project Complete — All Milestones (`M1`–`M13`) & Phases (`0`–`14`) Verified, Manuscript & Thesis Authored
+**Overall Stage:** Project Complete — All Milestones (`M1`–`M13`) & Phases (`0`–`15`) Verified, ACL/EMNLP LaTeX & M.Tech Manuscripts Ready
 
 ## Verification Health
 
 | Check | Command | Status | Scope |
 |---|---|---|---|
-| Unit & Integration Tests | `uv run pytest -v` | Passing (`179/179`) | `tests/unit/` + `tests/integration/` |
+| Unit & Integration Tests | `uv run pytest -v` | Passing (`188/188`) | `tests/unit/` + `tests/integration/` |
 | Linter | `uv run ruff check .` | Passing | Full repo |
-| Type Checker | `uv run mypy src` | Passing (0 errors) | 72 source files |
+| Type Checker | `uv run mypy src` | Passing (0 errors) | 79 source files |
 | Frontend Build & Lint | `npm --prefix frontend run build && lint` | Passing (0 errors) | React + TS + Vite |
 
 ## Dataset & Split Status
@@ -38,9 +38,10 @@
 11. Trustworthy AI Core (`src/trustdoc/verification/`, `src/trustdoc/core/`): question/answer spatial grounding, `nli-deberta-v3-small` consistency verifier, OOF Temperature Scaling, `MultiSignalReliabilityEstimator` (`0.0281–0.0339` ECE, `0.9517–0.9929` AUROC, `0.00%–3.51%` unsupported @ 50% coverage), 3-way `ANSWER/REVIEW/ABSTAIN` policy, and synthetic scan degradation benchmark.
 12. Resource-Efficient `LoRA` & End-to-End System (`src/trustdoc/models/transformers/lora.py`, `src/trustdoc/pipeline.py`, `src/trustdoc/cli.py`): `0.23%–0.24%` trainable params with exact weight merging, `TrustDocPipeline` + `trustdoc` CLI + overlay rendering, and integration tests (`tests/integration/`).
 13. Locked Held-Out Test Evaluation & Error Analysis (`scripts/29_run_final_test_evaluation.py`, `FUNSD-FINAL-TEST-001`, `research/error_analysis/funsd_test_error_analysis.md`): evaluated entity classification (`0.7923` Oracle / `0.7335` RapidOCR F1), RapidOCR (`95.07%` recall, `0.7668` ANLS), retrieval (`0.4675` R@5), Document QA (`0.5648` Oracle / `0.4414` RapidOCR ANLS), and frozen `TrustDoc` selective reliability (`0.0154` / `0.0275` ECE, `0.3062` / `0.4206` AURC, `0.55%` unans leak in RapidOCR `ANSWER` bucket).
-14. Publication Manuscript & M.Tech Thesis (`research/paper/manuscript.md`, `research/thesis/thesis.md`): complete peer-reviewed paper and full thesis synthesizing all theoretical formulations, baselines, ablations, locked held-out test benchmarks, qualitative error analysis, and Apple Silicon profiling.
-15. Full-Stack TrustDoc Web Application (`src/trustdoc/{db,services,api}/`, `frontend/`): FastAPI backend with SQLAlchemy 2.0 (SQLite default + `TRUSTDOC_DATABASE_URL` PostgreSQL support), PDF/image ingestion (`pypdfium2`), background OCR processing, decoupled `InferenceService`/`DocumentService`/`EvaluationService`, interactive React + TypeScript + Vite + Tailwind + shadcn/ui workbench with OCR/evidence box overlays and live Recharts evaluation lab.
+14. Publication Manuscript & M.Tech Thesis (`research/paper/manuscript.md`, `research/paper/manuscript.tex`, `research/paper/references.bib`, `research/thesis/thesis.md`): double-blind anonymized ACL/EMNLP two-column LaTeX paper (`3` vector PDF/PNG figures in `research/paper/figures/`), companion Markdown paper, and full thesis synthesizing all theoretical formulations, baselines, ablations, locked held-out test benchmarks, qualitative error analysis, and Apple Silicon profiling.
+15. Full-Stack TrustDoc Web Application (`src/trustdoc/{db,services,api}/`, `frontend/`): FastAPI backend with SQLAlchemy 2.0 (SQLite default + `TRUSTDOC_DATABASE_URL` PostgreSQL support), PDF/image ingestion (`pypdfium2`), background OCR processing, decoupled `InferenceService` (auto-loading `trustdoc_reliability_rapidocr_v2.joblib` + `lora_nli_verifier` with `structured_premise=True`), `DocumentService`/`EvaluationService`, and interactive React + TypeScript + Vite workbench featuring Conformal Risk Control & OOD Transfer evaluation tabs.
+16. Structure-Aware LoRA-NLI, Deep Uncertainty, Conformal Risk Control & Zero-Shot OOD Benchmarks (`src/trustdoc/verification/lora_nli.py`, `src/trustdoc/core/conformal.py`, `src/trustdoc/core/uncertainty_models.py`, `src/trustdoc/datasets/external_ood.py`, `src/trustdoc/evaluation/statistics.py`): verified `P001`–`P023` literature review, `TRUSTDOC-LORA-NLI-001` (`0.1054%` trainable weights, `-44%` valid-answer false NLI rejections), 5-member calibrated neural MLP deep ensemble vs MC Dropout, finite-sample Split Conformal Risk Control, and zero-shot OOD validation across `CORD-v2` (`520` queries) and `DocVQA` (`308` queries).
 
 ## Active Blockers & Gaps
 
-- None — all planned engineering and research deliverables (`M1`–`M13`) are complete. Residual scientific limitations (single-dataset domain scope, coverage ceiling under 35% unanswerability, NLI serialization sensitivity) are documented in Chapter 8 of `thesis.md` and Section 10 of `manuscript.md`.
+- None — all planned engineering and research deliverables (`M1`–`M13`, Phases `0`–`15`) are complete. Local TeX compilation requires Overleaf or a local TeX Live / Tectonic installation (`manuscript.tex`, `references.bib`, and `figures/` are submission-ready). Residual scientific limitations (open-genre DocVQA calibration drift, coverage ceiling under unanswerability, exchangeability bounds under covariate shift) are documented in Section 11 of `manuscript.md` and Section 7 of `manuscript.tex`.

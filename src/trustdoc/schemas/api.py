@@ -126,3 +126,5 @@ class ExperimentOverviewResponse(BaseModel):
     lora_efficiency: list[dict[str, Any]]
     degradation_benchmark: list[dict[str, Any]]
     error_analysis_summary: dict[str, Any]
+    conformal_risk_audit: list[dict[str, Any]] = Field(default_factory=list)
+    ood_transfer_metrics: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)

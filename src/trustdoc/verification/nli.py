@@ -1,6 +1,8 @@
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from typing import Any
 
+import numpy as np
 import torch
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
@@ -37,6 +39,69 @@ def build_verification_premise(
     return " | ".join(r.text.strip() for r in ordered if r.text.strip())
 
 
+def describe_spatial_relation(
+    anchor_region: DocumentRegion | None,
+    answer_region: DocumentRegion | None,
+) -> str:
+    """Summarize 2D geometric relation between a question anchor and candidate answer box."""
+    if anchor_region is None or answer_region is None:
+        return "no matched question-answer region pair"
+    if anchor_region.region_id == answer_region.region_id:
+        return "same text block"
+
+    ax, ay = anchor_region.box.center
+    bx, by = answer_region.box.center
+    dx = bx - ax
+    dy = by - ay
+    dist = round(float(np.hypot(dx, dy)))
+
+    if abs(dy) <= 30.0:
+        direction = "right-adjacent on same row" if dx >= 0 else "left on same row"
+    elif dy > 0 and (abs(dx) <= 45.0 or abs(answer_region.box.x1 - anchor_region.box.x1) <= 45.0):
+        direction = "directly below"
+    elif dy < 0:
+        direction = "above"
+    else:
+        direction = "nearby"
+    return f"{direction}, distance {dist} px"
+
+
+def build_structured_verification_premise(
+    anchor_region: DocumentRegion | None,
+    answer_region: DocumentRegion | None,
+    all_regions: Sequence[DocumentRegion],
+    max_context_regions: int = 4,
+) -> str:
+    """Linearize 2D spatial key-value grounding and local context for structured NLI verification."""
+    parts: list[str] = []
+    if anchor_region is not None and answer_region is not None:
+        rel = describe_spatial_relation(anchor_region, answer_region)
+        parts.append(
+            f'Document field "{anchor_region.text.strip()}" links ({rel}; '
+            f'OCR confidence {answer_region.ocr_confidence:.2f}) to value '
+            f'"{answer_region.text.strip()}".'
+        )
+    elif answer_region is not None:
+        parts.append(
+            f'No matching question label found on page; candidate text appears in '
+            f'"{answer_region.text.strip()}" (OCR confidence {answer_region.ocr_confidence:.2f}).'
+        )
+    elif anchor_region is not None:
+        parts.append(
+            f'Document contains field "{anchor_region.text.strip()}", '
+            "but no matching candidate answer region was localized."
+        )
+    else:
+        parts.append("Neither question label nor candidate answer could be localized on page.")
+
+    flat_context = build_verification_premise(
+        anchor_region, answer_region, all_regions, max_context_regions=max_context_regions
+    )
+    if flat_context:
+        parts.append(f"Local context: {flat_context}")
+    return " ".join(parts)
+
+
 def build_verification_hypothesis(question: str, predicted_answer: str) -> str:
     """Format candidate QA pair as a declarative hypothesis for NLI verification."""
     return f"According to the document, the answer to '{question}' is '{predicted_answer}'."
@@ -51,11 +116,13 @@ class NLIVerifier:
         device: str | torch.device = "cpu",
         max_length: int = 256,
         score_callable: Callable[[Sequence[tuple[str, str]]], list[tuple[float, float]]] | None = None,
+        checkpoint_path: Path | None = None,
     ):
         self.model_name = model_name
         self.device = torch.device(device)
         self.max_length = max_length
         self._score_callable = score_callable
+        self.checkpoint_path = checkpoint_path
         self.tokenizer: Any = None
         self.model: Any = None
         self.entail_idx = 1
@@ -65,8 +132,13 @@ class NLIVerifier:
         if self.model is not None or self._score_callable is not None:
             return
 
-        self.tokenizer = load_hf_pretrained(AutoTokenizer, self.model_name)
-        model = load_hf_pretrained(AutoModelForSequenceClassification, self.model_name)
+        load_source = (
+            str(self.checkpoint_path)
+            if self.checkpoint_path is not None and self.checkpoint_path.is_dir()
+            else self.model_name
+        )
+        self.tokenizer = load_hf_pretrained(AutoTokenizer, load_source)
+        model = load_hf_pretrained(AutoModelForSequenceClassification, load_source)
         model.to(self.device)  # type: ignore[arg-type]
         model.eval()
         self.model = model

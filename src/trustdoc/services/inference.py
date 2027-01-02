@@ -22,8 +22,11 @@ from trustdoc.schemas import (
     TrustDecisionRecord,
     VerificationSignals,
 )
+from trustdoc.verification import NLIVerifier
 
-DEFAULT_ESTIMATOR_PATH = Path("artifacts/models/trustdoc_reliability_rapidocr.joblib")
+DEFAULT_ESTIMATOR_PATH = Path("artifacts/models/trustdoc_reliability_rapidocr_v2.joblib")
+FALLBACK_ESTIMATOR_PATH = Path("artifacts/models/trustdoc_reliability_rapidocr.joblib")
+DEFAULT_LORA_NLI_DIR = Path("artifacts/models/lora_nli_verifier")
 
 
 class InferenceService:
@@ -31,18 +34,26 @@ class InferenceService:
 
     def __init__(
         self,
-        estimator_path: Path = DEFAULT_ESTIMATOR_PATH,
+        estimator_path: Path | None = None,
         device: str = "cpu",
         ocr_extractor: RapidOCRExtractor | None = None,
         pipeline: TrustDocPipeline | None = None,
         qa_callable: Callable[[QAExample, list[RetrievedRegion], int, int], QAPrediction]
         | None = None,
+        lora_nli_dir: Path | None = DEFAULT_LORA_NLI_DIR,
     ):
-        self.estimator_path = estimator_path
+        if estimator_path is not None:
+            resolved_est = estimator_path
+        elif DEFAULT_ESTIMATOR_PATH.is_file():
+            resolved_est = DEFAULT_ESTIMATOR_PATH
+        else:
+            resolved_est = FALLBACK_ESTIMATOR_PATH
+        self.estimator_path = resolved_est
         self.device = device
         self._ocr_extractor = ocr_extractor
         self._pipeline = pipeline
         self._qa_callable = qa_callable
+        self.lora_nli_dir = lora_nli_dir
         self._ocr_lock = RLock()
         self._pipeline_lock = RLock()
 
@@ -74,12 +85,21 @@ class InferenceService:
                     self.estimator_path
                 )
                 extractor = self._get_ocr_extractor()
+                use_lora_nli = (
+                    self.lora_nli_dir is not None and self.lora_nli_dir.is_dir()
+                )
+                verifier = NLIVerifier(
+                    checkpoint_path=self.lora_nli_dir if use_lora_nli else None,
+                    device=self.device,
+                )
                 self._pipeline = TrustDocPipeline(
                     reliability_estimator=estimator,
                     ocr_extractor=extractor,
+                    nli_verifier=verifier,
                     tau_low=tau_low,
                     tau_high=tau_high,
                     device=self.device,
+                    structured_premise=use_lora_nli,
                 )
             return self._pipeline
 

@@ -3,6 +3,11 @@ from trustdoc.core.calibration import (
     compute_predictive_uncertainty,
     probabilities_to_logits,
 )
+from trustdoc.core.conformal import (
+    ConformalThresholdResult,
+    SplitConformalRiskController,
+    evaluate_conformal_threshold,
+)
 from trustdoc.core.reliability import (
     ALL_SIGNAL_COLUMNS,
     SIGNAL_GROUPS,
@@ -12,16 +17,29 @@ from trustdoc.core.reliability import (
     explain_signals,
     fit_predict_oof_reliability,
 )
+from trustdoc.core.uncertainty_models import (
+    MCDropoutQAUncertainty,
+    NeuralReliabilityEstimator,
+    NeuralReliabilityMLP,
+    predict_qa_with_mc_dropout,
+)
 
 __all__ = [
     "ALL_SIGNAL_COLUMNS",
     "SIGNAL_GROUPS",
+    "ConformalThresholdResult",
+    "MCDropoutQAUncertainty",
     "MultiSignalReliabilityEstimator",
+    "NeuralReliabilityEstimator",
+    "NeuralReliabilityMLP",
+    "SplitConformalRiskController",
     "TemperatureScaler",
     "apply_selective_policy",
     "compute_predictive_uncertainty",
+    "evaluate_conformal_threshold",
     "evaluate_qa_reliability",
     "explain_signals",
     "fit_predict_oof_reliability",
+    "predict_qa_with_mc_dropout",
     "probabilities_to_logits",
 ]

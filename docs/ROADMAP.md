@@ -37,8 +37,9 @@ Status legend: `[x]` completed, `[-]` partially completed / in progress, `[ ]` p
 - [x] **Phase 10 — Resource-efficient optimization** (pure-PyTorch `LoRA` with exact weight merging, 0.23–0.24% trainable parameters, and stage-by-stage Apple Silicon latency profiling).
 - [x] **Phase 11 — Application development** (`TrustDocPipeline` in `src/trustdoc/pipeline.py`, `trustdoc` CLI + evidence overlay renderer, and integration test suite in `tests/integration/`).
 - [x] **Phase 12 — Comparative experiments, locked held-out test evaluation & error analysis** (`FUNSD-FINAL-TEST-001` on all 50 official test docs, `898` QA queries, and qualitative failure analysis).
-- [x] **Phase 13 — Thesis and research manuscript** ([manuscript.md](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/research/paper/manuscript.md), [thesis.md](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/research/thesis/thesis.md)).
-- [x] **Phase 14 — Publication preparation and submission** (locked zero-leakage reproducibility verification, updated documentation, and synced repository).
+- [x] **Phase 13 — Thesis and research manuscript** ([manuscript.md](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/research/paper/manuscript.md), [manuscript.tex](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/research/paper/manuscript.tex), [thesis.md](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/research/thesis/thesis.md)).
+- [x] **Phase 14 — Full-stack application & reproducibility verification** (FastAPI + React/TypeScript workbench, SQLite/PostgreSQL persistence, locked zero-leakage verification).
+- [x] **Phase 15 — Structure-aware LoRA-NLI, Deep Uncertainty, Conformal Risk Control & Zero-Shot OOD Transfer** (`TRUSTDOC-LORA-NLI-001`, `TRUSTDOC-CONFORMAL-OOD-001`, `CORD-v2` + `DocVQA` zero-shot OOD benchmarks, publication figures, and ACL/EMNLP LaTeX manuscript).
 
 ## Continuous Activities
 

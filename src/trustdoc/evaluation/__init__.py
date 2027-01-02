@@ -27,6 +27,10 @@ from trustdoc.evaluation.selective import (
     compute_risk_coverage,
     risk_at_target_coverage,
 )
+from trustdoc.evaluation.statistics import (
+    mcnemar_test,
+    paired_bootstrap_ci,
+)
 
 __all__ = [
     "FUNSD_LABELS",
@@ -39,6 +43,8 @@ __all__ = [
     "compute_nll",
     "compute_reliability_summary",
     "compute_risk_coverage",
+    "mcnemar_test",
+    "paired_bootstrap_ci",
     "plot_confusion_matrix",
     "plot_learning_curves",
     "plot_per_class_f1",

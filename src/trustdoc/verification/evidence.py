@@ -12,6 +12,7 @@ from trustdoc.schemas.qa import DocumentRegion, QAExample, QAPrediction
 from trustdoc.schemas.trustworthiness import VerificationSignals
 from trustdoc.verification.nli import (
     NLIVerifier,
+    build_structured_verification_premise,
     build_verification_hypothesis,
     build_verification_premise,
 )
@@ -104,6 +105,7 @@ def extract_verification_signals_batch(
     quality_by_doc: Mapping[str, DocumentQualityMetrics],
     nli_verifier: NLIVerifier,
     batch_size: int = 16,
+    structured_premise: bool = False,
 ) -> tuple[pd.DataFrame, list[VerificationSignals]]:
     """Compute all 14 grounding, NLI, and quality verification signals for QA predictions."""
     preds_by_id = {p.example_id: p for p in predictions}
@@ -153,7 +155,11 @@ def extract_verification_signals_batch(
         )
 
         if has_ans > 0.5:
-            premise = build_verification_premise(anchor_reg, ans_reg, regions)
+            premise = (
+                build_structured_verification_premise(anchor_reg, ans_reg, regions)
+                if structured_premise
+                else build_verification_premise(anchor_reg, ans_reg, regions)
+            )
             hypothesis = build_verification_hypothesis(ex.question, pred.predicted_answer)
             premises_hypotheses.append((premise, hypothesis))
             pair_indices.append(idx)

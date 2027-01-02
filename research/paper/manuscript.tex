@@ -1,0 +1,251 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.78in]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{natbib}
+\usepackage{xcolor}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black
+}
+
+\title{\textbf{TrustDoc: Structure-Aware Evidence Verification, Calibrated Uncertainty, and Conformal Risk Control for Resource-Constrained Document Intelligence}}
+
+\author{
+  Anonymous Submission \\
+  \textit{Double-Blind Peer Review Manuscript}
+}
+
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Pretrained multimodal Transformers have substantially improved visually rich document parsing and Document Visual Question Answering (DocVQA), yet practical deployment remains undermined by overconfident hallucinations on unanswerable queries, silent optical character recognition (OCR) error cascades, and poor uncertainty calibration under distribution shift. On the FUNSD form understanding benchmark, we show that a layout-aware DocQA model (\texttt{LayoutLM-DocQA}) achieving $0.6065$ validation ($0.5648$ test) ANLS simultaneously fabricates spurious answers on $63.60\%$ validation ($62.42\%$ oracle test; $55.41\%$ RapidOCR test) of unanswerable queries with severe miscalibration ($\text{ECE} = 0.3326\text{--}0.3673$). Existing remedies rely either on post-hoc temperature scaling, which leaves selective ranking (\text{AURC}) invariant, or on cloud-scale vision-language judges. Addressing the central question---\textit{how can deep learning systems understand documents while providing reliable, calibrated, and evidence-supported predictions?}---we propose \textbf{TrustDoc}, an Apple-Silicon-executable framework integrating: (i) \textbf{structure-aware 2D spatial linearization} paired with a parameter-efficient \textbf{rank-8 LoRA NLI verifier} ($0.105\%$ trainable weights), (ii) a \textbf{5-group, 14-signal reliability estimator} benchmarking linear fusion and calibrated neural deep ensembles against MC Dropout and temperature scaling, and (iii) \textbf{Split Conformal Risk Control (CRC)} delivering finite-sample hallucination bounds. On locked FUNSD held-out test ($898$ queries), TrustDoc cuts Brier score from $0.3399$ to $0.1333$ ($p < 10^{-4}$; $p=0.001$ over flat-pipe NLI), lowers AURC ($0.4322 \rightarrow 0.4017$), cuts false NLI rejections on valid answers by $44\%$ ($100 \rightarrow 56$), and satisfies empirical conformal hallucination bounds ($\le 0.0045$ at $\alpha=0.01$; $0.0301$ at $\alpha=0.05$ with $60.4\%$ coverage). Under zero-shot out-of-distribution (OOD) transfer to \textbf{CORD} receipts ($520$ queries) and \textbf{DocVQA} industry documents ($308$ queries)---where unverified DocQA hallucinates on $78.0\%$ and $81.5\%$ of unanswerable prompts---the FUNSD-calibrated ensemble maintains $82.8\%\text{--}100.0\%$ valid precision and $\le 0.016$ unconditional hallucination risk without target-domain tuning.
+\end{abstract}
+
+\section{Introduction}
+
+Automated comprehension of administrative forms, receipts, and archival filings requires unifying noisy optical character recognition (OCR), 2D spatial layout, semantic role labeling, and evidence-grounded question answering (QA). While layout-aware encoders such as LayoutLM~\citep{xu2020layoutlm}, LayoutLMv3~\citep{huang2022layoutlmv3}, and LiLT~\citep{wang2022lilt}, alongside OCR-free decoders such as Donut~\citep{kim2022donut}, have elevated aggregate string metrics, high average accuracy frequently masks critical reliability failures when inputs contain missing fields, blurred scans, or cross-domain layout shifts.
+
+Recent empirical audits establish two persistent failure modes across modern document AI. First, deep neural networks remain systematically overconfident under real-world corruptions and dataset shifts~\citep{guo2017calibration,ovadia2019trust,kamath2020selective}. Second, increasing model parameters or applying reasoning fine-tuning fails to yield trustworthy abstention: large language models in AbstentionBench~\citep{kirichenko2025abstentionbench} and visual LLMs in VRD-UQA~\citep{napolitano2026vrduqa} and DUDE~\citep{vanlandeghem2023dude} routinely hallucinate confident answers to unanswerable document queries despite explicit abstention prompts, while DocScope~\citep{feng2026docscope}, DocAttriBench~\citep{degrandis2026docattribench}, and M3Grounder~\citep{venna2026m3grounder} demonstrate that even correct final answers often rest on ungrounded evidence chains.
+
+We address the research question: \textit{How can deep learning systems understand documents while providing reliable, calibrated, and evidence-supported predictions under limited computational budgets?} Specifically, we construct and evaluate \textbf{TrustDoc}, an interpretable CPU-executable architecture running at zero API cost. Starting from controlled modality and OCR degradation analyses on FUNSD, we diagnose why naive pipe-concatenated NLI verification produces high false-abstention rates on alphanumeric form tuples, and resolve this gap through structured spatial linearization, LoRA verifier adaptation~\citep{hu2022lora}, deep uncertainty benchmarking~\citep{gal2016dropout,lakshminarayanan2017ensembles}, and Split Conformal Risk Control~\citep{angelopoulos2024conformal}. Our contributions are:
+
+\begin{enumerate}
+  \item \textbf{Controlled Modality, OCR Cascade, and Resource Profiling:} Using exact sliding-window whole-document chunking on FUNSD ($119$ train / $30$ val / $50$ locked test docs), we quantify the gain from handcrafted features ($0.6450$ Macro F1) and text-only \texttt{DistilBERT} ($0.6749$ F1) to multimodal \texttt{LayoutLMv3} ($0.7923$ oracle F1, $0.7335$ RapidOCR F1), exposing severe OCR overconfidence ($0.9400$ mean OCR confidence vs.\ $34.45\%$ exact entity match).
+  \item \textbf{Structure-Aware Spatial Linearization + LoRA-NLI Verification:} Replacing flat pipe concatenation with explicit geometric key-value verbalization and training rank-8 LoRA adapters strictly on FUNSD training splits ($0.105\%$ trainable parameters) cuts false NLI rejections on valid held-out test answers by $44\%$ ($100 \rightarrow 56$) and significantly lowers Brier score ($p=0.001$).
+  \item \textbf{Deep Uncertainty \& Conformal Risk Control (CRC):} We systematically compare raw softmax confidence, post-hoc temperature scaling, MC Dropout~\citep{gal2016dropout}, Kamath-style confidence calibration~\citep{kamath2020selective}, regularized multi-signal fusion, and calibrated 5-member neural deep ensembles~\citep{lakshminarayanan2017ensembles}, pairing them with Split Conformal Risk Control~\citep{angelopoulos2024conformal} to guarantee bounded hallucination rates across $\alpha \in \{0.01, 0.03, 0.05, 0.10\}$.
+  \item \textbf{Multi-Dataset Zero-Shot OOD Transfer:} Without any target-domain fine-tuning, we evaluate frozen FUNSD models zero-shot on \textbf{CORD-v2} receipts~\citep{park2019cord} ($520$ queries with natively absent receipt fields) and \textbf{DocVQA}~\citep{mathew2021docvqa} ($308$ queries with keyword-isolated unanswerable swaps), analyzing both successful conformal precision retention ($82.8\%\text{--}100.0\%$) and open-genre calibration drift~\citep{ovadia2019trust}.
+\end{enumerate}
+
+\section{Related Work}
+
+\paragraph{Visually Rich Document Understanding.}
+\citet{jaume2019funsd} introduced FUNSD for noisy scanned form parsing, \citet{park2019cord} introduced CORD for post-OCR receipt understanding, and \citet{mathew2021docvqa} formulated DocVQA with Average Normalized Levenshtein Similarity (ANLS). Pretrained text+layout encoders including LayoutLM~\citep{xu2020layoutlm}, LayoutLMv3~\citep{huang2022layoutlmv3}, and decoupled LiLT~\citep{wang2022lilt} vastly outperform text-only baselines but remain bounded by 512-token windows and OCR cascades. OCR-free architectures such as Donut~\citep{kim2022donut} eliminate external OCR yet sacrifice explicit bounding-box grounding and hallucinate under dense text. \citet{vanlandeghem2023dude} introduced DUDE to highlight failures of multimodal transformers on natively unanswerable and miscalibrated predictions.
+
+\paragraph{Uncertainty, Calibration, and Conformal Risk Control.}
+\citet{guo2017calibration} showed modern neural networks are overconfident and proposed single-scalar Temperature Scaling, which preserves rank order and therefore cannot reduce Area Under the Risk-Coverage Curve (AURC). \citet{gal2016dropout} linked test-time dropout to approximate Bayesian uncertainty, \citet{lakshminarayanan2017ensembles} demonstrated Deep Ensembles for superior uncertainty calibration, \citet{sensoy2018evidential} modeled Dirichlet vacuity, and \citet{ovadia2019trust} proved post-hoc calibration degrades under covariate shift. For selective prediction~\citep{geifman2017selective}, \citet{kamath2020selective} trained error-prediction calibrators over plain-text QA under shift, while \citet{angelopoulos2024conformal} generalized split conformal prediction to \textbf{Conformal Risk Control (CRC)}, providing finite-sample $\mathcal{O}(1/n)$ expected risk bounds under exchangeability.
+
+\paragraph{Document Evidence Attribution & Unanswerability.}
+Recent benchmarks expose an accuracy-versus-trustworthiness disconnect: MMDocRAG~\citep{dong2025mmdocrag} shows layout retrieval cascades, AbstentionBench~\citep{kirichenko2025abstentionbench} reveals larger reasoning LLMs hallucinate worse on unanswerable prompts, VRD-UQA~\citep{napolitano2026vrduqa} exposes high false-answer rates on perturbed documents across 12 Visual LLMs, and DocScope~\citep{feng2026docscope}, DocAttriBench~\citep{degrandis2026docattribench}, and M3Grounder~\citep{venna2026m3grounder} demonstrate weak element-level attribution without calibrated risk control or edge-compute efficiency. TrustDoc bridges this gap by unifying lightweight spatial verification, calibrated reliability scoring, and conformal risk guarantees.
+
+\section{Problem Formulation and Methodology}
+
+\subsection{Task Definition and Split Isolation}
+Given a document page image $I$, extracted OCR/layout regions $\mathcal{R} = \{r_j\}_{j=1}^M$ (each with normalized text and 2D box $\mathbf{b}_j = (x_1, y_1, x_2, y_2)$), and a natural-language question $q$, a QA backbone emits candidate answer $\hat{a}$, raw softmax probability $p_{\text{raw}}$, and non-null span margin $\Delta$. Let $y^{\text{QA}} = \mathbb{I}[\text{answerable}(q, I) \land \operatorname{ANLS}(\hat{a}, \mathcal{A}) \ge 0.5]$ denote true answer validity. Our goal is to output a calibrated validity score $\hat{r} \in [0, 1]$ and three-way decision $\pi(\hat{r}, \hat{a}) \in \{\text{ANSWER}, \text{REVIEW}, \text{ABSTAIN}\}$ that bounds hallucination risk $\mathbb{I}[\hat{r} \ge \lambda \land \neg \text{answerable}(q, I)]$.
+
+To eliminate data leakage, the $149$ FUNSD training documents are partitioned (`seed=42`) into $119$ train ($5,894$ entities) and $30$ validation ($1,517$ entities, $651$ QA queries) forms, keeping the official $50$-document FUNSD test split ($2,332$ entities, $898$ QA queries) strictly frozen for a single final evaluation. Validation reliability scoring uses 5-fold \texttt{GroupKFold} grouped by \texttt{document\_id}. External benchmarks (\textbf{CORD} $520$ queries; \textbf{DocVQA} $308$ queries) are never touched during training or calibration.
+
+\subsection{Structure-Aware Spatial Linearization & LoRA-NLI Verification}
+For each non-empty answer $\hat{a}$, we identify the best question anchor $r_q^* = \arg\max_{r \in \mathcal{R}} [0.6\,\operatorname{cov}_q(r) + 0.4\,\operatorname{char}_q(r)]$ and answer region $r_a^* = \arg\max_{r \in \mathcal{R}} s_a(r)$ (Section~\ref{sec:signals}). In prior pipe concatenation (\texttt{"A | B | C"}), pretrained NLI cross-encoders frequently rejected valid telephone, date, and numeric form entries. We construct a structured relational premise verbalizing exact 2D layout geometry:
+\begin{quote}
+\small\texttt{Document field "$t(r_q^*)$" links (<relation>, distance $d$ px; OCR conf $c_a$) to value "$t(r_a^*)$". Local context: ...}
+\end{quote}
+where \texttt{<relation>} classifies relative geometry (\textit{same text block}, \textit{right-adjacent on same row}, \textit{directly below}, or \textit{distant region}). We then adapt \texttt{cross-encoder/nli-deberta-v3-small} strictly on FUNSD's $119$ training documents ($101$ train / $18$ internal dev docs; $2,602$ train and $453$ dev pairs spanning both RapidOCR and oracle layouts) using rank-8 LoRA~\citep{hu2022lora} ($W' = W_0 + \frac{\alpha}{r}BA$, $r=8, \alpha=16$) injected into \texttt{query\_proj} and \texttt{value\_proj} layers plus the classification head, optimizing binary cross-entropy over $[z_{\text{contra}}, z_{\text{entail}}]$. Only $149,763$ of $142,044,675$ parameters ($0.1054\%$) are updated, and LoRA deltas are algebraically merged back into $W_0$ for zero-latency inference.
+
+\subsection{Multi-Signal Reliability Fusion & Deep Uncertainty Models}
+\label{sec:signals}
+Every query is represented by a 14-dimensional feature vector $\mathbf{s}_i \in \mathbb{R}^{14}$ grouping five interpretable signal families:
+(1) \textit{Base Uncertainty}: $p_{\text{raw}}, \sigma(\Delta), \mathbb{I}[|\hat{a}| > 0]$;
+(2) \textit{Evidence Relevance}: token coverage $\operatorname{cov}_q(r_q^*)$, Levenshtein similarity $\operatorname{char}_q(r_q^*)$, answer match $s_a(r_a^*)$;
+(3) \textit{2D Spatial Grounding}: $\exp(-\|\mathbf{c}(r_q^*)-\mathbf{c}(r_a^*)\|_2 / 300)$ and rectilinear row/column indicator ($\delta = 30$\,px);
+(4) \textit{LoRA-NLI Support}: $p_{\text{ent}}, p_{\text{con}}, p_{\text{ent}}-p_{\text{con}}$; and
+(5) \textit{Document Quality}: mean OCR line confidence, low-confidence line fraction ($<0.70$), and normalized Laplacian image sharpness $\min(1, \operatorname{Var}(\nabla^2 I)/5000)$.
+
+We compare two multi-signal estimators after Z-score standardization: (a) \textbf{Linear Multi-Signal Fusion} ($L_2$-regularized logistic regression, $C=1.0$), and (b) \textbf{Neural Reliability Deep Ensemble} ($M=5$ randomly seeded 2-layer MLPs $14 \rightarrow 32 \rightarrow 16 \rightarrow 1$ with GELU, dropout $0.2$, AdamW weight decay $0.05$, and post-hoc temperature scaling fitted on an internal $20\%$ stratified calibration split with $T \ge 1.0$). We also evaluate test-time \textbf{MC Dropout} ($T=5$ stochastic passes through \texttt{LayoutLM-DocQA})~\citep{gal2016dropout} and \textbf{Kamath-style} confidence-only calibration~\citep{kamath2020selective}.
+
+\subsection{Split Conformal Risk Control (CRC)}
+Following \citet{angelopoulos2024conformal}, let $L_i(\lambda) = \mathbb{I}[\hat{r}_i \ge \lambda \land \neg \text{answerable}(x_i)] \in \{0, 1\}$ denote the monotone unanswerable hallucination loss at threshold $\lambda \in [0, 1]$. On $n$ held-out out-of-fold validation predictions, CRC selects the smallest $\hat{\lambda}(\alpha)$ satisfying:
+\begin{equation}
+\hat{R}(\lambda) = \frac{\sum_{i=1}^n L_i(\lambda) + 1}{n + 1} \le \alpha \qquad \forall \lambda' \ge \hat{\lambda}(\alpha),
+\end{equation}
+guaranteeing finite-sample risk $\mathbb{E}[L_{n+1}(\hat{\lambda}(\alpha))] \le \alpha$ under exchangeability. We deploy $\hat{\lambda}(\alpha)$ as $\tau_{\text{high}}$ alongside abstention floor $\tau_{\text{low}}$ for 3-way triage.
+
+\section{Experimental Setup}
+
+\paragraph{Benchmarks.}
+(1) \textbf{FUNSD}~\citep{jaume2019funsd}: $119$ train / $30$ val ($651$ queries: $423$ answerable, $228$ cross-doc unanswerable swaps) / $50$ locked test ($898$ queries: $584$ answerable, $314$ swaps).
+(2) \textbf{CORD-v2 Test (Zero-Shot OOD)}~\citep{park2019cord}: $100$ noisy retail/restaurant receipts yielding $520$ QA queries ($338$ answerable across total, subtotal, tax, cash, change, and card fields; $182$ \textit{natively unanswerable} queries targeting absent fields verified absent from receipt text).
+(3) \textbf{DocVQA Validation/Test Subset (Zero-Shot OOD)}~\citep{mathew2021docvqa}: $200$ diverse industry reports, tables, and letters ($308$ queries: $200$ answerable, $108$ keyword-isolated cross-document swaps).
+
+\paragraph{Implementation & Compute.}
+All models run locally on an 8-core Apple Silicon CPU using \texttt{rapidocr-onnxruntime}, \texttt{distilbert-base-uncased}, \texttt{microsoft/layoutlmv3-base}, \texttt{impira/layoutlm-document-qa}, and \texttt{cross-encoder/nli-deberta-v3-small} at zero external API cost. Significance is tested via $2,000$-resample paired bootstrap 95\% CIs and continuity-corrected McNemar tests.
+
+\section{Results and Analysis}
+
+\subsection{Entity Understanding Across Modalities and OCR}
+Table~\ref{tab:entities} reports FUNSD held-out entity classification across 4 classes ($N=2,332$). Adding 2D spatial layout boosts \texttt{LayoutLMv3} test Macro F1 by $+11.74$ points over text-only \texttt{DistilBERT} ($0.6749 \rightarrow 0.7923$) and cuts AURC by $33\%$. Switching from oracle annotations to RapidOCR degrades \texttt{LayoutLMv3} F1 to $0.7335$ and inflates ECE by $+41.6\%$ ($0.0608 \rightarrow 0.0861$), while validation-fitted Temperature Scaling ($T=1.3339$) restores ECE to $0.0362$.
+
+\begin{table}[t]
+\centering
+\caption{FUNSD held-out test entity classification ($N=2,332$). Scaled ECE applies frozen validation Temperature Scaling.}
+\label{tab:entities}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Model / Input} & \textbf{Acc} & \textbf{Macro F1} & \textbf{Raw ECE} & \textbf{Scaled ECE} & \textbf{AURC} \\
+\midrule
+Logistic Regression (20 feat.) & 0.6810 & 0.5524 & 0.0309 & --- & 0.1963 \\
+Torch MLP (20-64-32-4)         & 0.7200 & 0.6308 & 0.0355 & 0.0349 & 0.1438 \\
+Random Forest (100 trees)      & 0.7513 & 0.6450 & 0.0280 & --- & 0.1129 \\
+DistilBERT (Text-Only Oracle)  & 0.7676 & 0.6749 & 0.0984 & \textbf{0.0225} & 0.1119 \\
+LayoutLMv3 (Multimodal Oracle) & \textbf{0.8606} & \textbf{0.7923} & 0.0608 & 0.0266 & \textbf{0.0749} \\
+LayoutLMv3 + RapidOCR          & 0.7942 & 0.7335 & 0.0861 & 0.0362 & 0.0832 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Validation Ablations, MC Dropout, and LoRA-NLI Gains}
+On FUNSD validation RapidOCR ($N=651$, Table~\ref{tab:val_ablation}), naive \texttt{1\_base\_confidence} shows extreme overconfidence ($\text{ECE}=0.3673$, $17.54\%$ unsupported rate at $50\%$ coverage). Temperature scaling lowers ECE to $0.1474$ yet leaves AURC unchanged ($0.3976$). \citet{kamath2020selective} confidence-only calibration lowers ECE to $0.0581$ but suffers worst AURC ($0.4596$) because raw logits cannot detect missing fields. Combining structured spatial linearization with LoRA-NLI (\texttt{6\_structured\_lora\_nli\_linear}) achieves the lowest Brier ($0.1475$), lowest NLL ($0.4415$), and lowest Risk@$50\%$ ($0.3742$), while the 5-member \texttt{8\_structured\_lora\_nli\_ensemble} maximizes AUROC ($0.9577$) and cuts Risk@$30\%$ to $0.2602$ ($0.44\%$ unsupported). On the 200-query MC Dropout subset ($T=5$), MC Dropout entropy lowers ECE ($0.3440 \rightarrow 0.1687$) yet degrades AURC ($0.3427 \rightarrow 0.3714$), whereas TrustDoc LoRA-NLI achieves $\text{ECE}=0.0502$ and lowest $\text{AURC}=0.3213$.
+
+\begin{table}[t]
+\centering
+\caption{FUNSD validation 5-fold \texttt{GroupKFold} ablations (RapidOCR, $N=651$). Lower is better except AUROC.}
+\label{tab:val_ablation}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Method} & \textbf{ECE}$\downarrow$ & \textbf{Brier}$\downarrow$ & \textbf{AURC}$\downarrow$ & \textbf{AUROC}$\uparrow$ & \textbf{Risk@30\%}$\downarrow$ & \textbf{Uns@50\%}$\downarrow$ \\
+\midrule
+1. Base Confidence              & 0.3673 & 0.3500 & 0.3953 & 0.8643 & 0.3333 & 17.54\% \\
+2. Temp. Scaling                & 0.1474 & 0.2132 & 0.3976 & 0.8639 & 0.2965 & 17.11\% \\
+3. Kamath Conf-Only             & 0.0581 & 0.1747 & 0.4596 & 0.8461 & 0.4069 & 17.54\% \\
+4. Pipe Unfinetuned NLI         & 0.0281 & 0.1521 & 0.4064 & 0.9517 & 0.3030 & 3.51\% \\
+5. Structured Unfinetuned NLI   & \textbf{0.0273} & 0.1534 & 0.4141 & 0.9512 & 0.3085 & 3.95\% \\
+\textbf{6. Struct. LoRA-NLI (Lin.)} & 0.0298 & \textbf{0.1475} & \textbf{0.3955} & 0.9486 & 0.2778 & 3.07\% \\
+7. Struct. LoRA-NLI (MLP)       & 0.0410 & 0.1509 & 0.4102 & 0.9550 & 0.2709 & 3.07\% \\
+8. Struct. LoRA-NLI (Ens.)      & 0.0438 & 0.1488 & 0.4042 & \textbf{0.9577} & \textbf{0.2602} & \textbf{2.63\%} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Locked Held-Out FUNSD Test & Zero-Shot OOD Transfer}
+Table~\ref{tab:test_ood} evaluates all frozen models once on FUNSD held-out test ($N=898$) and zero-shot on CORD ($N=520$) and DocVQA ($N=308$), visualized in Figures~\ref{fig:rc}--\ref{fig:cal_flags}. On FUNSD RapidOCR test, \texttt{Struct. LoRA-NLI (Linear)} achieves top Brier ($0.1333$, $p=0.001$ vs.\ pipe NLI and $p<10^{-4}$ vs.\ base confidence via $2,000$-resample paired bootstrap; McNemar $\chi^2=107.24, p=2.13 \times 10^{-26}$ vs.\ base), top NLL ($0.4004$), lowest AURC ($0.4017$), and cuts valid-answer false NLI negative flags by $44\%$ ($100 \rightarrow 56$). Meanwhile, \texttt{LoRA-NLI (Ensemble)} reaches highest AUROC ($0.9396$) and lowest Unsupp@$50\%$ ($3.18\%$ vs.\ $24.20\%$ base).
+
+Under zero-shot OOD shift to \textbf{CORD Receipts} ($78.0\%$ raw unanswerable hallucination on RapidOCR), \texttt{LoRA-NLI (Linear)} slashes Oracle AURC ($0.3007 \rightarrow 0.1982$) and Unsupp@$30\%$ ($24.18\% \rightarrow 0.00\%$), while \texttt{LoRA-NLI (Ensemble)} achieves lowest RapidOCR AURC ($0.2494$) and highest AUROC ($0.8231$). On \textbf{DocVQA} narrative reports and tables, all NLI-grounded models improve unanswerable detection AUROC ($0.7706 \rightarrow 0.7853\text{--}0.8013$) and halve Unsupp@$30\%$ ($14.81\% \rightarrow 7.41\%\text{--}9.26\%$), while exposing open-genre calibration drift: unfinetuned \texttt{Pipe NLI} preserves slightly lower DocVQA ECE ($0.2206$ vs.\ $0.2654$) than FUNSD-adapted LoRA-NLI, demonstrating the trade-off between form specialization and cross-genre generalization~\citep{ovadia2019trust}.
+
+\begin{table*}[t]
+\centering
+\caption{Locked FUNSD Held-Out Test ($N=898$) and Zero-Shot OOD Transfer on CORD ($N=520$) and DocVQA ($N=308$).}
+\label{tab:test_ood}
+\begin{tabular}{llcccccc}
+\toprule
+\textbf{Dataset / Track} & \textbf{Method} & \textbf{ECE}$\downarrow$ & \textbf{Brier}$\downarrow$ & \textbf{AURC}$\downarrow$ & \textbf{AUROC}$\uparrow$ & \textbf{Risk@30\%}$\downarrow$ & \textbf{Uns@30\%}$\downarrow$ \\
+\midrule
+\multirow{5}{*}{FUNSD Test (RapidOCR)}
+  & 1. Base Confidence              & 0.3326 & 0.3399 & 0.4322 & 0.7915 & 0.3835 & 16.24\% \\
+  & 2. Temp. Scaling (Frozen)       & 0.1317 & 0.2050 & 0.4322 & 0.7915 & 0.3345 & 11.78\% \\
+  & 4. Pipe Unfinetuned NLI         & \textbf{0.0275} & 0.1420 & 0.4206 & 0.9050 & 0.3213 & \textbf{0.32\%} \\
+  & \textbf{6. Struct. LoRA-NLI (Lin.)} & 0.0329 & \textbf{0.1333} & \textbf{0.4017} & 0.9084 & \textbf{0.2926} & 0.64\% \\
+  & 8. Struct. LoRA-NLI (Ens.)      & 0.0336 & 0.1418 & 0.4233 & \textbf{0.9396} & 0.3040 & 0.64\% \\
+\midrule
+\multirow{3}{*}{CORD OOD (Oracle)}
+  & 1. Base Confidence              & 0.2537 & 0.2666 & 0.3007 & 0.6797 & 0.2713 & 24.18\% \\
+  & 4. Pipe Unfinetuned NLI         & \textbf{0.0424} & \textbf{0.1373} & 0.2044 & 0.8199 & 0.0573 & 1.10\% \\
+  & \textbf{6. Struct. LoRA-NLI (Lin.)} & 0.0495 & 0.1402 & \textbf{0.1982} & \textbf{0.8375} & \textbf{0.0506} & \textbf{0.00\%} \\
+\midrule
+\multirow{4}{*}{CORD OOD (RapidOCR)}
+  & 1. Base Confidence              & 0.2896 & 0.3039 & 0.3291 & 0.7196 & 0.3108 & 21.98\% \\
+  & 4. Pipe Unfinetuned NLI         & \textbf{0.1365} & \textbf{0.2224} & 0.2756 & 0.7826 & 0.1795 & 6.59\% \\
+  & 6. Struct. LoRA-NLI (Lin.)      & 0.1952 & 0.2528 & 0.2667 & 0.7848 & 0.1786 & 7.14\% \\
+  & \textbf{8. Struct. LoRA-NLI (Ens.)} & 0.3924 & 0.3886 & \textbf{0.2494} & \textbf{0.8231} & \textbf{0.1411} & \textbf{5.49\%} \\
+\midrule
+\multirow{3}{*}{DocVQA OOD (RapidOCR)}
+  & 1. Base Confidence              & 0.3211 & 0.3029 & \textbf{0.3070} & 0.7706 & 0.2373 & 14.81\% \\
+  & \textbf{4. Pipe Unfinetuned NLI} & \textbf{0.2206} & \textbf{0.2583} & 0.3074 & \textbf{0.8013} & \textbf{0.2234} & \textbf{7.41\%} \\
+  & 6. Struct. LoRA-NLI (Lin.)      & 0.2654 & 0.2898 & 0.3192 & 0.7853 & 0.2812 & 9.26\% \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig1_risk_coverage_in_domain_and_ood.pdf}
+\caption{Risk-Coverage curves on FUNSD held-out test (left) and zero-shot OOD benchmarks (CORD receipts, DocVQA documents). Structured LoRA-NLI lowers selective risk cleanly across feasible coverage regimes.}
+\label{fig:rc}
+\end{figure*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig2_conformal_risk_guarantee.pdf}
+\caption{Split Conformal Risk Control audit. Empirical hallucination rates track below target $\alpha$ in-domain and remain strongly bounded under zero-shot OOD shift with the Deep Ensemble.}
+\label{fig:crc}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig3_calibration_and_false_rejection.pdf}
+\caption{Held-out FUNSD calibration metrics (left) and $44\%$ reduction in false NLI rejections on valid answers ($100 \rightarrow 56$, right).}
+\label{fig:cal_flags}
+\end{figure}
+
+\subsection{Split Conformal Risk Control Audit}
+Table~\ref{tab:crc} and Figure~\ref{fig:crc} report the Split Conformal Risk Control audit using validation-calibrated thresholds. On FUNSD test, \texttt{LoRA-NLI (Linear)} satisfies all bounds up to $\alpha=0.05$ ($0.0045 \le 0.01$ at $40.0\%$ coverage; $0.0434 \le 0.05$ at $56.1\%$ coverage), doubling accepted coverage over prior fixed thresholds ($20.27\%$). \texttt{LoRA-NLI (Ensemble)} satisfies all four conformal bounds ($\alpha \in \{0.01, 0.03, 0.05, 0.10\}$) both in-domain ($0.0022\text{--}0.0668$ at $42.3\%\text{--}65.9\%$ coverage) and zero-shot OOD on CORD ($0.0000\text{--}0.0115$ hallucination, $87.3\%\text{--}94.4\%$ valid precision) and DocVQA ($0.0000\text{--}0.0162$ hallucination, $82.8\%\text{--}100.0\%$ valid precision).
+
+\begin{table}[t]
+\centering
+\caption{Split Conformal Risk Control audit across target risk levels $\alpha$ (thresholds frozen from FUNSD val).}
+\label{tab:crc}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{llcccc}
+\toprule
+\textbf{Dataset (RapidOCR)} & \textbf{Model ($\alpha$)} & $\hat{\lambda}$ & \textbf{Cov.} & \textbf{Prec.} & \textbf{Emp. Risk} \\
+\midrule
+\multirow{4}{*}{FUNSD Test}
+  & Linear ($\alpha=0.01$)   & 0.385 & 39.98\% & 65.74\% & \textbf{0.0045} \\
+  & Linear ($\alpha=0.03$)   & 0.175 & 51.67\% & 58.84\% & \textbf{0.0223} \\
+  & Ensemble ($\alpha=0.03$) & 0.135 & 56.24\% & 54.06\% & \textbf{0.0189} \\
+  & Ensemble ($\alpha=0.05$) & 0.070 & 60.36\% & 52.40\% & \textbf{0.0301} \\
+\midrule
+\multirow{2}{*}{CORD OOD}
+  & Linear ($\alpha=0.01$)   & 0.385 & 20.77\% & 86.11\% & 0.0115 \\
+  & Ensemble ($\alpha=0.05$) & 0.070 & 19.62\% & 87.25\% & \textbf{0.0115} \\
+\midrule
+\multirow{2}{*}{DocVQA OOD}
+  & Linear ($\alpha=0.01$)   & 0.385 & 10.06\% & 87.10\% & \textbf{0.0065} \\
+  & Ensemble ($\alpha=0.05$) & 0.070 & 13.64\% & 88.10\% & \textbf{0.0032} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\section{Limitations and Future Work}
+First, under severe open-genre OOD shift (\texttt{FUNSD} forms $\rightarrow$ \texttt{DocVQA} reports), FUNSD-specialized LoRA-NLI sacrifices raw calibration ($\text{ECE} = 0.2654$) relative to unfinetuned verification ($0.2206$) even while keeping conformal high-confidence precision above $87\%$; multi-genre NLI training across mixed layouts would mitigate this shift. Second, \texttt{RapidOCR} ($\sim 1.1\text{--}1.5$\,s/page on CPU) remains the dominant runtime component unless native PDF text layers or page caches are available. Third, Split Conformal Risk Control assumes exchangeability; when covariate shift occurs (e.g.\ \texttt{Linear} at loose $\alpha \ge 0.05$ on CORD), empirical risk rises slightly above nominal $\alpha$ unless paired with conservative ensemble uncertainty.
+
+\section{Conclusion}
+We presented \textbf{TrustDoc}, a lightweight, reproducible framework addressing how deep learning systems can understand visually rich documents while outputting calibrated, evidence-verified, and risk-controlled predictions. By pairing 2D spatial linearization with rank-8 LoRA NLI verification ($0.105\%$ trainable parameters), multi-signal neural deep ensembles, and Split Conformal Risk Control, TrustDoc reduces Brier error by $60.8\%$, cuts valid-answer false NLI rejections by $44\%$, satisfies conformal risk guarantees on held-out FUNSD forms, and suppresses overconfident hallucinations zero-shot across unseen CORD receipts and DocVQA pages at zero API cost.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

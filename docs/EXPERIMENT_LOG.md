@@ -209,3 +209,38 @@ Configuration: [funsd_final_test.yaml](file:///Users/bhanuprasadh/Desktop/KLU-M_
 
 - **3-Way Operational Triage (`RapidOCR`, frozen estimator)**: `ANSWER` (`182` queries, `20.27%`) hits **`74.18%` valid answer precision** with only **`0.55%` (`1/182`) unanswerable leaks**; `REVIEW` (`207`, `23.05%`) yields `50.24%` valid precision; `ABSTAIN` (`509`, `56.68%`) isolates **`59.53%` unanswerable** queries and catches `123` high-confidence hallucinations (`raw conf >= 0.6`).
 - Detailed case-level diagnosis is recorded in [funsd_test_error_analysis.md](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/research/error_analysis/funsd_test_error_analysis.md).
+
+
+## Phase 15 — Structure-Aware LoRA-NLI Verification, Deep Uncertainty & Zero-Shot OOD Conformal Evaluation (`TRUSTDOC-LORA-NLI-001`, `TRUSTDOC-CONFORMAL-OOD-001`)
+
+Configuration: [deep_uncertainty_conformal_and_ood.yaml](file:///Users/bhanuprasadh/Desktop/KLU-M_Tech/1-2/DL-NLP/trustworthy_ai/configs/experiments/deep_uncertainty_conformal_and_ood.yaml).
+
+### A. Structure-Aware Rank-8 LoRA NLI Adaptation (`TRUSTDOC-LORA-NLI-001`)
+
+- Strictly partitioned inside FUNSD's `119` training documents (`101` train / `18` internal dev docs; `2,602` train pairs, `453` dev pairs; validation/test/CORD/DocVQA completely untouched).
+- Updated **`149,763 / 142,044,675` (`0.1054%`)** parameters on `cross-encoder/nli-deberta-v3-small` (`query_proj`, `value_proj`, classifier) for `941.6s` on CPU, achieving **`0.8723`** best internal dev AUROC and merging cleanly into `artifacts/models/lora_nli_verifier`.
+
+### B. FUNSD Validation Ablations & MC Dropout Comparison (`N=651` RapidOCR)
+
+- **`6_structured_lora_nli_linear`**: Cuts Brier (`0.1521 -> 0.1475`), NLL (`0.4498 -> 0.4415`), AURC (`0.4064 -> 0.3955`), Risk@30% (`0.3030 -> 0.2778`), and Risk@50% (`0.3879 -> 0.3742`) relative to unfinetuned pipe NLI (`ECE = 0.0298`).
+- **`8_structured_lora_nli_ensemble`** (5-member `14->32->16->1` GELU MLP deep ensemble + internal 20% holdout temp scaling): Highest validation unanswerable AUROC (**`0.9577`**), lowest Risk@30% (**`0.2602`**), and lowest Unsupp@50% (**`2.63%`** vs `17.54%` base).
+- **MC Dropout (`T=5` passes, 200-query val subset)**: MC Dropout inverse entropy reduces ECE (`0.3440 -> 0.1687`) yet degrades ranking (`AURC 0.3427 -> 0.3714`), whereas `trustdoc_lora_nli_linear` reaches `ECE = 0.0502` and `AURC = 0.3213`.
+
+### C. Locked Held-Out FUNSD Test Significance (`N=898` RapidOCR)
+
+| Method | ECE ↓ | Brier ↓ | NLL ↓ | AURC ↓ | AUROC ↑ | Risk@30% ↓ | Unsupp@50% ↓ |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `1_base_confidence` | 0.3326 | 0.3399 | 1.7285 | 0.4322 | 0.7915 | 0.3835 | 24.20% |
+| `4_pipe_unfinetuned_nli` | **0.0275** | 0.1420 | 0.4218 | 0.4206 | 0.9050 | 0.3213 | 5.73% |
+| **`6_structured_lora_nli_linear`** | 0.0329 | **0.1333** | **0.4004** | **0.4017** | 0.9084 | **0.2926** | 5.10% |
+| `8_structured_lora_nli_ensemble` | 0.0336 | 0.1418 | 0.4281 | 0.4233 | **0.9396** | 0.3040 | **3.18%** |
+
+- **Statistical Significance (`2,000`-resample paired bootstrap & McNemar)**: `6_structured_lora_nli_linear` improves Brier over both `4_pipe_unfinetuned_nli` (`p = 0.001`) and `1_base_confidence` (`p = 0.0`; McNemar `chi2_cc = 107.24, p = 2.13e-26`), while slashing valid-answer false NLI negative flags by **`44%` (`100 -> 56`)**.
+
+### D. Split Conformal Risk Control & Zero-Shot OOD Transfer (`CORD-v2` & `DocVQA`)
+
+- **CORD-v2 Zero-Shot OOD (`100` receipts, `520` queries: `338` ans / `182` natively unans; `78.02%` raw RapidOCR hallucination)**:
+  - `8_structured_lora_nli_ensemble` cuts `AURC` (`0.3291 -> 0.2494`), boosts `AUROC` (`0.7196 -> 0.8231`), cuts `Risk@30%` (`0.3108 -> 0.1411`), and meets all conformal bounds (`alpha=0.01`: `94.44%` prec / `0.0000` uncond risk; `alpha=0.05`: `87.25%` prec / `0.0115` risk).
+- **DocVQA Zero-Shot OOD (`200` docs, `308` queries: `200` ans / `108` swaps; `81.48%` raw RapidOCR hallucination)**:
+  - `LoRA-Ensemble` holds `93.55%`–`100.0%` valid precision with `0.0000` hallucination risk at `alpha in {0.01, 0.03}` (`88.10%` prec / `0.0032` risk at `alpha=0.05`).
+- **Observed Negative Results & Limitations**: Under severe open-genre shift (`FUNSD -> DocVQA`), FUNSD-adapted `LoRA-NLI` (`ECE = 0.2654`) is slightly less calibrated than unfinetuned `Pipe NLI` (`ECE = 0.2206`), and the conservative 5-member `Ensemble` collapses below the coverage floor for `>=50%` OOD targets (`ECE = 0.3924` on CORD / `0.3947` on DocVQA), illustrating a clear trade-off between conformal precision stability and unthresholded OOD probability sharpness.
