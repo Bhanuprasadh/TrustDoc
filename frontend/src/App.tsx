@@ -78,6 +78,7 @@ export function App() {
   const [tauLow, setTauLow] = React.useState(0.35)
   const [tauHigh, setTauHigh] = React.useState(0.65)
   const [defaultOcrBoxes, setDefaultOcrBoxes] = React.useState(true)
+  const [searchAllPages, setSearchAllPages] = React.useState(true)
 
   const [overview, setOverview] = React.useState<ExperimentOverviewResponse | null>(null)
   const [loadingOverview, setLoadingOverview] = React.useState(false)
@@ -229,21 +230,35 @@ export function App() {
     setQaError(null)
     setQuestionInput('')
     try {
+      const targetPage =
+        selectedDoc && selectedDoc.page_count > 1 && searchAllPages ? null : pageNumber
       const resp = await trustdocApi.askQuestion(selectedDocId, {
         question: trimmed,
-        page_number: pageNumber,
+        page_number: targetPage,
         tau_low: tauLow,
         tau_high: tauHigh,
       })
       const detail = await trustdocApi.getDocumentDetail(selectedDocId)
       setDocDetail(detail)
       setActiveQa(resp)
+      if (resp.page_number !== pageNumber) {
+        setPageNumber(resp.page_number)
+      }
       await loadDocuments()
     } catch (err) {
       setQaError(err instanceof Error ? err.message : 'Failed to analyze question')
     } finally {
       setAsking(false)
     }
+  }
+
+  const handleClearChat = async () => {
+    if (!selectedDocId || asking) return
+    await trustdocApi.clearQaHistory(selectedDocId)
+    const detail = await trustdocApi.getDocumentDetail(selectedDocId)
+    setDocDetail(detail)
+    setActiveQa(null)
+    await loadDocuments()
   }
 
   const chronologicalHistory = React.useMemo(
@@ -457,24 +472,65 @@ export function App() {
                 </div>
 
                 {selectedDoc && (
-                  <Button
-                    type="button"
-                    variant={showDrawer ? 'secondary' : 'outline'}
-                    size="sm"
-                    onClick={() => setShowDrawer((p) => !p)}
-                  >
-                    {showDrawer ? (
-                      <>
-                        <PanelRightClose className="h-3.5 w-3.5" />
-                        Hide Document Preview
-                      </>
-                    ) : (
-                      <>
-                        <PanelRightOpen className="h-3.5 w-3.5" />
-                        Show Document &amp; Evidence
-                      </>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {selectedDoc.page_count > 1 && (
+                      <div className="hidden sm:flex items-center rounded-lg border border-neutral-200 bg-neutral-50 p-0.5 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => setSearchAllPages(true)}
+                          className={`rounded-md px-2 py-1 font-medium transition-colors ${
+                            searchAllPages
+                              ? 'bg-white text-neutral-900 shadow-2xs'
+                              : 'text-neutral-500 hover:text-neutral-800'
+                          }`}
+                        >
+                          All Pages (1–{selectedDoc.page_count})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSearchAllPages(false)}
+                          className={`rounded-md px-2 py-1 font-medium transition-colors ${
+                            !searchAllPages
+                              ? 'bg-white text-neutral-900 shadow-2xs'
+                              : 'text-neutral-500 hover:text-neutral-800'
+                          }`}
+                        >
+                          Page {pageNumber} Only
+                        </button>
+                      </div>
                     )}
-                  </Button>
+
+                    {chronologicalHistory.length > 0 && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void handleClearChat()}
+                        title="Clear conversation history for this document"
+                      >
+                        Clear Chat
+                      </Button>
+                    )}
+
+                    <Button
+                      type="button"
+                      variant={showDrawer ? 'secondary' : 'outline'}
+                      size="sm"
+                      onClick={() => setShowDrawer((p) => !p)}
+                    >
+                      {showDrawer ? (
+                        <>
+                          <PanelRightClose className="h-3.5 w-3.5" />
+                          Hide Preview
+                        </>
+                      ) : (
+                        <>
+                          <PanelRightOpen className="h-3.5 w-3.5" />
+                          Document &amp; Evidence
+                        </>
+                      )}
+                    </Button>
+                  </div>
                 )}
               </div>
 
@@ -648,9 +704,9 @@ export function App() {
               </div>
             </div>
 
-            {/* Slide-Over Evidence & Document Preview Drawer */}
+            {/* Slide-Over / Docked Evidence & Document Preview Drawer */}
             {showDrawer && (
-              <div className="hidden w-[460px] shrink-0 border-l border-neutral-200 lg:block xl:w-[540px]">
+              <div className="fixed inset-y-0 right-0 z-40 w-full max-w-[540px] border-l border-neutral-200 bg-white shadow-xl lg:static lg:z-auto lg:w-[460px] lg:shrink-0 lg:shadow-none xl:w-[540px]">
                 <DocumentCanvas
                   pageOcr={pageOcr}
                   pageNumber={pageNumber}
@@ -659,6 +715,7 @@ export function App() {
                   loading={loadingPage}
                   defaultShowBoxes={defaultOcrBoxes}
                   onPageChange={(p) => setPageNumber(p)}
+                  onClose={() => setShowDrawer(false)}
                 />
               </div>
             )}

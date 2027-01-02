@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable
 from pathlib import Path
 from threading import RLock
@@ -9,6 +10,8 @@ from trustdoc.ocr import (
     RapidOCRExtractor,
     build_conversational_reply,
     extract_key_value_pairs,
+    extract_section_evidence_answer,
+    is_list_or_section_intent,
     is_noise_header_line,
     is_summary_intent,
     reconstruct_ocr_document,
@@ -255,14 +258,164 @@ class InferenceService:
             tau_high=effective_high,
         )
         rec = response.decision_record
-        convo = build_conversational_reply(
-            question=question,
-            predicted_answer=rec.predicted_answer,
-            decision=rec.decision,
-            reliability_score=rec.reliability_score,
-            raw_confidence=rec.raw_confidence,
-            evidence_premise=response.evidence_premise,
-            reasons=rec.reasons,
-            ocr_line_count=len(reconstructed_ocr.lines),
-        )
+
+        # If a list/section query is poorly served by a short single-span extraction,
+        # verify structured section lines under the same NLI + reliability gate.
+        section_items: list[str] = []
+        if is_list_or_section_intent(question) and (
+            rec.decision == "ABSTAIN" or len(rec.predicted_answer.split()) <= 3
+        ):
+            sec = extract_section_evidence_answer(reconstructed_ocr, question)
+            if sec is not None:
+                def _section_qa_callable(ex, retrieved, _w, _h) -> QAPrediction:
+                    return QAPrediction(
+                        example_id=ex.example_id,
+                        document_id=ex.document_id,
+                        question=ex.question,
+                        predicted_answer=str(sec["answer"]),
+                        confidence=float(reconstructed_ocr.quality.mean_ocr_confidence),
+                        score_margin=1.5,
+                        retrieved_regions=list(retrieved),
+                        latency_ms=1.0,
+                    )
+
+                sec_resp: Any = pipeline.run_on_image(
+                    image_path=image_path,
+                    question=question,
+                    document_id=reconstructed_ocr.document_id,
+                    cached_ocr=reconstructed_ocr,
+                    qa_callable=_section_qa_callable,
+                    tau_low=effective_low,
+                    tau_high=effective_high,
+                )
+                sec_rec = sec_resp.decision_record
+                if sec_rec.reliability_score > rec.reliability_score or (
+                    rec.decision == "ABSTAIN" and sec_rec.decision != "ABSTAIN"
+                ):
+                    response = sec_resp
+                    rec = sec_rec
+                    section_items = list(sec["items"])
+
+        if section_items and rec.decision != "ABSTAIN":
+            bullets = "\n".join(f"- {item}" for item in section_items)
+            convo = (
+                f"**Grounded Details Extracted from Document** "
+                f"(calibrated reliability: {rec.reliability_score * 100:.1f}%)\n\n"
+                f"{bullets}"
+            )
+        else:
+            convo = build_conversational_reply(
+                question=question,
+                predicted_answer=rec.predicted_answer,
+                decision=rec.decision,
+                reliability_score=rec.reliability_score,
+                raw_confidence=rec.raw_confidence,
+                evidence_premise=response.evidence_premise,
+                reasons=rec.reasons,
+                ocr_line_count=len(reconstructed_ocr.lines),
+            )
         return response, effective_low, effective_high, convo
+
+    def answer_document_question(
+        self,
+        pages: list[tuple[int, OCRDocumentResult, Path]],
+        question: str,
+        tau_low: float | None = None,
+        tau_high: float | None = None,
+    ) -> tuple[int, PipelineResponse, float, float, str]:
+        """Search single-page or multi-page documents and return the strongest grounded page result."""
+        if not pages:
+            raise ValueError("Document contains no processed pages")
+        if len(pages) == 1:
+            pnum, ocr_doc, img_path = pages[0]
+            resp, low, high, convo = self.answer_page_question(
+                ocr_doc=ocr_doc,
+                image_path=img_path,
+                question=question,
+                tau_low=tau_low,
+                tau_high=tau_high,
+            )
+            return pnum, resp, low, high, convo
+
+        pipeline = self._get_pipeline()
+        effective_low = pipeline.tau_low if tau_low is None else tau_low
+        effective_high = pipeline.tau_high if tau_high is None else tau_high
+        if effective_low >= effective_high:
+            raise ValueError(
+                f"Abstention threshold ({effective_low}) must be less than Auto-Answer threshold ({effective_high})"
+            )
+
+        reconstructed_pages = [
+            (pnum, reconstruct_ocr_document(ocr_doc), img_path)
+            for pnum, ocr_doc, img_path in pages
+        ]
+
+        if is_summary_intent(question):
+            all_fields: list[str] = []
+            page_highlights: list[str] = []
+            total_lines = 0
+            confs: list[float] = []
+            for pnum, rdoc, _ in reconstructed_pages:
+                total_lines += len(rdoc.lines)
+                confs.append(float(rdoc.quality.mean_ocr_confidence))
+                pairs = extract_key_value_pairs(rdoc)
+                for p in pairs[:4]:
+                    if len(all_fields) < 10:
+                        all_fields.append(f"- Page {pnum} · {p['key']}: {p['value']}")
+                clean = [
+                    ln.text
+                    for ln in rdoc.lines
+                    if ln.text.strip() and not is_noise_header_line(ln.text)
+                ]
+                if clean:
+                    page_highlights.append(f"- **Page {pnum}:** {' · '.join(clean[:3])}")
+
+            mean_conf = sum(confs) / len(confs)
+            first_pnum, first_doc, _ = reconstructed_pages[0]
+            base_resp, _ = self._synthesize_summary_response(
+                first_doc, effective_low, effective_high
+            )
+            header_text = (
+                f"**Multi-Page Document Overview** ({len(reconstructed_pages)} pages · "
+                f"{total_lines} text regions · {mean_conf * 100:.1f}% text confidence)"
+            )
+            sections_md = [header_text]
+            if page_highlights:
+                sections_md.append("**Page Highlights**\n" + "\n".join(page_highlights[:6]))
+            if all_fields:
+                sections_md.append("**Extracted Key Fields**\n" + "\n".join(all_fields))
+            return first_pnum, base_resp, effective_low, effective_high, "\n\n".join(sections_md)
+
+        # Rank candidate pages via fast lexical keyword overlap so multi-page PDF QA stays responsive
+        q_tokens = {tok for tok in re.findall(r"[a-z0-9]+", question.lower()) if len(tok) >= 3}
+
+        def _page_overlap_score(item: tuple[int, OCRDocumentResult, Path]) -> tuple[float, int]:
+            pnum, rdoc, _ = item
+            page_text = " ".join(ln.text.lower() for ln in rdoc.lines)
+            ptoks = set(re.findall(r"[a-z0-9]+", page_text))
+            score = sum(1.0 for tok in q_tokens if tok in ptoks) if q_tokens else 0.0
+            return (score, -pnum)
+
+        ranked_pages = sorted(reconstructed_pages, key=_page_overlap_score, reverse=True)
+        candidates = ranked_pages[: min(3, len(ranked_pages))]
+
+        decision_rank = {"ANSWER": 2, "REVIEW": 1, "ABSTAIN": 0}
+        best_result: tuple[int, PipelineResponse, float, float, str] | None = None
+        best_key: tuple[int, float, int] = (-1, -1.0, 0)
+
+        for pnum, rdoc, img_path in candidates:
+            resp, low, high, convo = self.answer_page_question(
+                ocr_doc=rdoc,
+                image_path=img_path,
+                question=question,
+                tau_low=effective_low,
+                tau_high=effective_high,
+            )
+            rec = resp.decision_record
+            key = (decision_rank.get(rec.decision, 0), float(rec.reliability_score), -pnum)
+            if best_result is None or key > best_key:
+                best_key = key
+                best_result = (pnum, resp, low, high, convo)
+
+        assert best_result is not None
+        return best_result

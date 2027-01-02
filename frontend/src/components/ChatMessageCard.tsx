@@ -1,7 +1,9 @@
 import {
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Copy,
   Crosshair,
   ShieldAlert,
   ShieldCheck,
@@ -96,6 +98,7 @@ export function ChatMessageCard({
   onInspectEvidence,
 }: ChatMessageCardProps) {
   const [showSignals, setShowSignals] = React.useState(false)
+  const [copied, setCopied] = React.useState(false)
 
   const badgeVariant =
     item.decision === 'ANSWER'
@@ -150,14 +153,29 @@ export function ChatMessageCard({
               </span>
             </div>
 
-            <button
-              type="button"
-              onClick={() => onInspectEvidence(item)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1 text-xs font-medium text-emerald-900 transition-colors hover:bg-emerald-100/80"
-            >
-              <Crosshair className="h-3.5 w-3.5" />
-              Inspect Highlighted Evidence
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(replyText)
+                  setCopied(true)
+                  window.setTimeout(() => setCopied(false), 1600)
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 py-1 text-xs font-medium text-neutral-700 transition-colors hover:bg-neutral-50"
+              >
+                {copied ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied ? 'Copied' : 'Copy'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onInspectEvidence(item)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1 text-xs font-medium text-emerald-900 transition-colors hover:bg-emerald-100/80"
+              >
+                <Crosshair className="h-3.5 w-3.5" />
+                Inspect Highlighted Evidence
+              </button>
+            </div>
           </div>
 
           <div className="mt-3 text-sm leading-relaxed text-neutral-800">

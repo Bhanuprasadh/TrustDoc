@@ -86,6 +86,9 @@ export const trustdocApi = {
       timeoutMs: 60_000,
     }),
 
+  clearQaHistory: (docId: string): Promise<void> =>
+    requestJson<void>(`/api/documents/${docId}/qa`, { method: 'DELETE' }),
+
   getExperimentsOverview: (): Promise<ExperimentOverviewResponse> =>
     requestJson<ExperimentOverviewResponse>('/api/experiments/overview'),
 }

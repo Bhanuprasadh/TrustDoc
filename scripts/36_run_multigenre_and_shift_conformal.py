@@ -265,7 +265,7 @@ def main(config_path: Path = DEFAULT_CONFIG) -> None:
         {
             "estimator": est_mg,
             "tau_low": 0.35,
-            "tau_high": crc_mg_thresholds.get(0.03, 0.65),
+            "tau_high": max(0.65, float(crc_mg_thresholds.get(0.01, 0.65))),
             "conformal_thresholds": crc_mg_thresholds,
         },
         est_out,

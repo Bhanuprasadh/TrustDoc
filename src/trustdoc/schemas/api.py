@@ -63,13 +63,14 @@ class DocumentPageOCRResponse(BaseModel):
     lines: list[OCRLine]
     quality: DocumentQualityMetrics
     image_url: str
+    key_value_pairs: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class QARequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     question: str = Field(min_length=1, max_length=500)
-    page_number: int = Field(default=1, ge=1)
+    page_number: int | None = Field(default=None, ge=1)
     tau_low: float | None = Field(default=None, ge=0.0, le=1.0)
     tau_high: float | None = Field(default=None, ge=0.0, le=1.0)
 

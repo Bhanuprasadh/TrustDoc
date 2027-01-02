@@ -88,7 +88,11 @@ class TrustDocPipeline:
     @classmethod
     def load_estimator(cls, path: Path) -> tuple[MultiSignalReliabilityEstimator, float, float]:
         payload = joblib.load(path)
-        return payload["estimator"], float(payload["tau_low"]), float(payload["tau_high"])
+        tau_low = float(payload.get("tau_low", 0.35))
+        tau_high = float(payload.get("tau_high", 0.65))
+        if tau_high <= tau_low:
+            tau_high = max(0.65, round(tau_low + 0.30, 2))
+        return payload["estimator"], tau_low, tau_high
 
     def run_on_image(
         self,

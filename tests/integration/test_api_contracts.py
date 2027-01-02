@@ -273,3 +273,134 @@ def test_import_ocr_engine_before_preprocessing_no_circular_import():
         check=False,
     )
     assert proc.returncode == 0, proc.stderr
+
+
+
+def test_default_inference_service_thresholds_and_multipage_qa_search(tmp_path: Path):
+    svc = InferenceService()
+    tau_low, tau_high = svc.get_default_thresholds()
+    assert 0.0 < tau_low < tau_high < 1.0
+
+    # Multi-page PDF where Page 1 holds Header/Title and Page 2 holds Total Amount
+    rng = np.random.default_rng(7)
+    rows = []
+    targets = []
+    for i in range(60):
+        pos = i % 2 == 0
+        rows.append(
+            {
+                "raw_confidence": float(0.95 if pos else 0.15) + float(rng.normal(0, 0.02)),
+                "score_margin_sigmoid": float(0.90 if pos else 0.10),
+                "has_answer": 1.0 if pos else 0.0,
+                "question_token_coverage": float(0.95 if pos else 0.05),
+                "question_char_similarity": float(0.90 if pos else 0.15),
+                "answer_region_match": float(0.95 if pos else 0.15),
+                "qa_spatial_proximity": float(0.85 if pos else 0.05),
+                "same_row_or_column": 1.0 if pos else 0.0,
+                "nli_entailment": float(0.90 if pos else 0.05),
+                "nli_contradiction": float(0.04 if pos else 0.85),
+                "nli_support_margin": float(0.86 if pos else -0.80),
+                "mean_ocr_confidence": 0.96,
+                "low_conf_ratio": 0.01,
+                "normalized_sharpness": 0.8,
+            }
+        )
+        targets.append(1 if pos else 0)
+
+    est = MultiSignalReliabilityEstimator(ALL_SIGNAL_COLUMNS, c=10.0).fit(
+        pd.DataFrame(rows), np.asarray(targets)
+    )
+    call_idx = {"count": 0}
+
+    def mp_ocr(_arr):
+        call_idx["count"] += 1
+        if call_idx["count"] % 2 == 1:
+            return ([([[20, 30], [220, 30], [220, 60], [20, 60]], "Cover Sheet", 0.97)], [0.01])
+        return (
+            [
+                ([[20, 40], [180, 40], [180, 70], [20, 70]], "Total Amount:", 0.97),
+                ([[200, 40], [340, 40], [340, 70], [200, 70]], "$425.00", 0.98),
+            ],
+            [0.01],
+        )
+
+    ocr_ext = RapidOCRExtractor(ocr_callable=mp_ocr)
+    nli = NLIVerifier(
+        score_callable=lambda pairs: [
+            (0.93, 0.02) if "$425.00" in p else (0.05, 0.85) for p, _ in pairs
+        ]
+    )
+    pipe = TrustDocPipeline(
+        reliability_estimator=est,
+        ocr_extractor=ocr_ext,
+        qa_model=object(),
+        nli_verifier=nli,
+    )
+
+    def mp_qa(ex, retrieved, _w, _h):
+        page_text = " ".join(r.region.text for r in retrieved)
+        if "$425.00" in page_text and "Total Amount" in ex.question:
+            return QAPrediction(
+                example_id=ex.example_id,
+                document_id=ex.document_id,
+                question=ex.question,
+                predicted_answer="$425.00",
+                confidence=0.96,
+                score_margin=3.0,
+                retrieved_regions=retrieved,
+                latency_ms=2.0,
+            )
+        return QAPrediction(
+            example_id=ex.example_id,
+            document_id=ex.document_id,
+            question=ex.question,
+            predicted_answer="",
+            confidence=0.05,
+            score_margin=-2.0,
+            retrieved_regions=retrieved,
+            latency_ms=2.0,
+        )
+
+    mp_svc = InferenceService(ocr_extractor=ocr_ext, pipeline=pipe, qa_callable=mp_qa)
+    app = create_app(
+        storage_dir=tmp_path / "mp_storage",
+        inference_service=mp_svc,
+        experiments_root=Path("artifacts/experiments"),
+        seed_samples=False,
+    )
+    client = TestClient(app)
+
+    pdf_resp = client.post(
+        "/api/documents/upload",
+        files={"file": ("multipage.pdf", _create_sample_pdf_bytes(), "application/pdf")},
+    )
+    assert pdf_resp.status_code == 202
+    doc_id = pdf_resp.json()["id"]
+
+    page2_data = client.get(f"/api/documents/{doc_id}/pages/2").json()
+    assert len(page2_data["key_value_pairs"]) == 1
+    assert page2_data["key_value_pairs"][0]["key"] == "Total Amount"
+
+    # Cross-page search (`page_number: None`) should locate the answer on Page 2 automatically
+    qa_resp = client.post(
+        f"/api/documents/{doc_id}/qa",
+        json={"question": "What is the Total Amount?", "page_number": None},
+    )
+    assert qa_resp.status_code == 200
+    body = qa_resp.json()
+    assert body["page_number"] == 2
+    assert body["decision"] == "ANSWER"
+    assert body["predicted_answer"] == "$425.00"
+
+    # Multi-page summary
+    sum_resp = client.post(
+        f"/api/documents/{doc_id}/qa",
+        json={"question": "Summarize this document", "page_number": None},
+    )
+    assert sum_resp.status_code == 200
+    assert "Multi-Page Document Overview" in sum_resp.json()["conversational_reply"]
+
+    # Clear QA history endpoint
+    clr_resp = client.delete(f"/api/documents/{doc_id}/qa")
+    assert clr_resp.status_code == 204
+    assert len(client.get(f"/api/documents/{doc_id}").json()["qa_history"]) == 0

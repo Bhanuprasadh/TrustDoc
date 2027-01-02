@@ -162,6 +162,21 @@ def ask_document_question(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
+@router.delete(
+    "/documents/{document_id}/qa",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["QA & Trust"],
+)
+def clear_document_qa_history(
+    document_id: str,
+    doc_service: DocServiceDep,
+) -> None:
+    try:
+        doc_service.clear_qa_history(document_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
 @router.get(
     "/experiments/overview",
     response_model=ExperimentOverviewResponse,

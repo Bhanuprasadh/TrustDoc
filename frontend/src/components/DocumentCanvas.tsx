@@ -1,10 +1,12 @@
 import * as React from 'react'
 import {
+  AlignLeft,
   ChevronLeft,
   ChevronRight,
   Eye,
   EyeOff,
   ScanText,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
@@ -28,6 +30,7 @@ interface DocumentCanvasProps {
   loading: boolean
   defaultShowBoxes?: boolean
   onPageChange: (page: number) => void
+  onClose?: () => void
 }
 
 function boxContains(a: BoundingBox | null | undefined, b: BoundingBox): boolean {
@@ -43,14 +46,17 @@ export function DocumentCanvas({
   loading,
   defaultShowBoxes = true,
   onPageChange,
+  onClose,
 }: DocumentCanvasProps) {
   const [zoom, setZoom] = React.useState(0.9)
   const [showOcrBoxes, setShowOcrBoxes] = React.useState(defaultShowBoxes)
+  const [viewMode, setViewMode] = React.useState<'visual' | 'text'>('visual')
   const [hoveredLine, setHoveredLine] = React.useState<OCRLine | null>(null)
 
   const quality = pageOcr?.quality
   const anchorBox = activeQa?.page_number === pageNumber ? activeQa.anchor_box : null
   const answerBox = activeQa?.page_number === pageNumber ? activeQa.answer_box : null
+  const keyValuePairs = pageOcr?.key_value_pairs ?? []
 
   const answerColor =
     activeQa?.decision === 'ANSWER'
@@ -90,52 +96,96 @@ export function DocumentCanvas({
             </Button>
           </div>
 
-          <Button
-            type="button"
-            variant={showOcrBoxes ? 'secondary' : 'outline'}
-            size="sm"
-            onClick={() => setShowOcrBoxes((prev) => !prev)}
-            className="h-8 text-xs"
-          >
-            {showOcrBoxes ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-            Text Region Boxes
-          </Button>
+          <div className="flex items-center rounded-lg border border-neutral-200 bg-neutral-50 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setViewMode('visual')}
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition-colors ${
+                viewMode === 'visual'
+                  ? 'bg-white text-neutral-900 shadow-2xs'
+                  : 'text-neutral-500 hover:text-neutral-800'
+              }`}
+            >
+              <Eye className="h-3.5 w-3.5" />
+              Visual Page
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('text')}
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition-colors ${
+                viewMode === 'text'
+                  ? 'bg-white text-neutral-900 shadow-2xs'
+                  : 'text-neutral-500 hover:text-neutral-800'
+              }`}
+            >
+              <AlignLeft className="h-3.5 w-3.5" />
+              Extracted Text
+            </button>
+          </div>
+
+          {viewMode === 'visual' && (
+            <Button
+              type="button"
+              variant={showOcrBoxes ? 'secondary' : 'outline'}
+              size="sm"
+              onClick={() => setShowOcrBoxes((prev) => !prev)}
+              className="h-8 text-xs"
+            >
+              {showOcrBoxes ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+              Text Region Boxes
+            </Button>
+          )}
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           {quality && (
             <Badge variant="outline" className="hidden sm:inline-flex font-mono text-[11px]">
-              Recognition Confidence: {formatPercent(quality.mean_ocr_confidence, 1)}
+              Confidence: {formatPercent(quality.mean_ocr_confidence, 1)}
             </Badge>
           )}
 
-          <div className="flex items-center rounded-lg border border-neutral-200 bg-neutral-50 p-0.5">
+          {viewMode === 'visual' && (
+            <div className="flex items-center rounded-lg border border-neutral-200 bg-neutral-50 p-0.5">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7"
+                onClick={() => setZoom((z) => Math.max(0.45, Number((z - 0.15).toFixed(2))))}
+              >
+                <ZoomOut className="h-3.5 w-3.5" />
+              </Button>
+              <button
+                type="button"
+                onClick={() => setZoom(0.9)}
+                className="px-2 font-mono text-xs text-neutral-700 hover:text-neutral-950"
+              >
+                {Math.round(zoom * 100)}%
+              </button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7"
+                onClick={() => setZoom((z) => Math.min(2.0, Number((z + 0.15).toFixed(2))))}
+              >
+                <ZoomIn className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          )}
+
+          {onClose && (
             <Button
               type="button"
               variant="ghost"
               size="icon"
               className="h-7 w-7"
-              onClick={() => setZoom((z) => Math.max(0.45, Number((z - 0.15).toFixed(2))))}
+              onClick={onClose}
+              title="Close Document Preview"
             >
-              <ZoomOut className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </Button>
-            <button
-              type="button"
-              onClick={() => setZoom(0.9)}
-              className="px-2 font-mono text-xs text-neutral-700 hover:text-neutral-950"
-            >
-              {Math.round(zoom * 100)}%
-            </button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7"
-              onClick={() => setZoom((z) => Math.min(2.0, Number((z + 0.15).toFixed(2))))}
-            >
-              <ZoomIn className="h-3.5 w-3.5" />
-            </Button>
-          </div>
+          )}
         </div>
       </div>
 
@@ -174,6 +224,50 @@ export function DocumentCanvas({
                   ? 'Loading document page and text regions...'
                   : 'Select a document to preview'}
               </p>
+            </div>
+          </div>
+        ) : viewMode === 'text' ? (
+          <div className="mx-auto max-w-2xl space-y-5">
+            {keyValuePairs.length > 0 && (
+              <div className="rounded-xl border border-neutral-200 bg-white p-4">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
+                  Extracted Key-Value Fields ({keyValuePairs.length})
+                </h3>
+                <div className="mt-3 divide-y divide-neutral-100 text-xs">
+                  {keyValuePairs.map((pair, idx) => (
+                    <div key={idx} className="flex flex-col gap-0.5 py-2 sm:flex-row sm:gap-3">
+                      <span className="w-44 shrink-0 font-semibold text-neutral-800">
+                        {pair.key}
+                      </span>
+                      <span className="text-neutral-700">{pair.value}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="rounded-xl border border-neutral-200 bg-white p-4">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
+                Reading-Order Extracted Text ({pageOcr.lines.length} regions)
+              </h3>
+              <div className="mt-3 space-y-1.5">
+                {pageOcr.lines.map((line, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => {
+                      setHoveredLine(line)
+                      setViewMode('visual')
+                    }}
+                    className="flex w-full items-start justify-between gap-3 rounded-lg border border-neutral-100 bg-neutral-50/60 px-3 py-2 text-left text-xs transition-colors hover:border-emerald-300 hover:bg-emerald-50/40"
+                  >
+                    <span className="text-neutral-800">{line.text}</span>
+                    <span className="shrink-0 font-mono text-[10px] text-neutral-500">
+                      {formatPercent(line.confidence, 0)}
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         ) : (

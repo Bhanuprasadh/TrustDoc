@@ -301,3 +301,119 @@ def build_conversational_reply(
         f"Based on the document, the answer is **{predicted_answer}** "
         f"(calibrated reliability: {rel_pct}; raw model confidence: {raw_pct}).{snippet_clause}"
     )
+
+
+
+_LIST_QUERY_HINTS = (
+    "list",
+    "all ",
+    "what are the",
+    "skills",
+    "experience",
+    "education",
+    "projects",
+    "items",
+    "contact",
+    "details",
+    "sections",
+)
+_Q_STOPWORDS = frozenset(
+    {
+        "what",
+        "which",
+        "when",
+        "where",
+        "this",
+        "that",
+        "these",
+        "those",
+        "from",
+        "with",
+        "does",
+        "have",
+        "list",
+        "show",
+        "give",
+        "document",
+        "page",
+        "about",
+    }
+)
+
+
+def is_list_or_section_intent(question: str) -> bool:
+    """Detect whether a question asks for multi-line list or section content."""
+    lowered = question.strip().lower()
+    return any(hint in lowered for hint in _LIST_QUERY_HINTS)
+
+
+def extract_section_evidence_answer(
+    ocr_doc: OCRDocumentResult,
+    question: str,
+    max_items: int = 6,
+) -> dict[str, Any] | None:
+    """Collect grounded multi-line evidence matching a list or section query on one page."""
+    q_tokens = [
+        tok
+        for tok in re.findall(r"[a-z0-9]+", question.lower())
+        if len(tok) >= 3 and tok not in _Q_STOPWORDS
+    ]
+    if not q_tokens or not ocr_doc.lines:
+        return None
+
+    lines = ocr_doc.lines
+    best_idx = -1
+    best_score = 0.0
+    for idx, line in enumerate(lines):
+        ltoks = set(re.findall(r"[a-z0-9]+", line.text.lower()))
+        if not ltoks:
+            continue
+        overlap = sum(1 for t in q_tokens if t in ltoks) / len(q_tokens)
+        if overlap > best_score:
+            best_score = overlap
+            best_idx = idx
+
+    if best_idx < 0 or best_score < 0.34:
+        return None
+
+    anchor_line = lines[best_idx]
+    anchor_text = anchor_line.text.strip()
+    inline = _split_inline_key_value(anchor_text)
+
+    # Gather matching section body lines below the header (up to next major header or gap)
+    collected: list[OCRLine] = []
+    if inline is not None:
+        collected.append(anchor_line)
+    for j in range(best_idx + 1, min(len(lines), best_idx + 1 + max_items)):
+        cand = lines[j]
+        vert_gap = cand.box.y1 - (collected[-1].box.y2 if collected else anchor_line.box.y2)
+        if vert_gap > 140:
+            break
+        if _looks_like_form_key(cand.text) and len(collected) >= 1 and vert_gap > 45:
+            break
+        if is_noise_header_line(cand.text):
+            continue
+        collected.append(cand)
+
+    if not collected:
+        return None
+
+    items = [line.text.strip() for line in collected if line.text.strip()]
+    if not items:
+        return None
+
+    compact_answer = inline[1] if (inline and len(items) == 1) else "; ".join(items[:4])
+    answer_box = BoundingBox(
+        x1=min(l.box.x1 for l in collected),
+        y1=min(l.box.y1 for l in collected),
+        x2=max(l.box.x2 for l in collected),
+        y2=max(l.box.y2 for l in collected),
+    )
+    return {
+        "answer": compact_answer,
+        "items": items,
+        "anchor_box": anchor_line.box,
+        "answer_box": answer_box,
+        "anchor_text": anchor_text,
+        "overlap": best_score,
+    }

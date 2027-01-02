@@ -15,6 +15,7 @@ from trustdoc.db.models import (
     QAHistoryRecord,
     utc_now,
 )
+from trustdoc.ocr import extract_key_value_pairs, reconstruct_ocr_document
 from trustdoc.preprocessing import iter_pdf_pages
 from trustdoc.schemas.api import (
     DocumentDetailResponse,
@@ -333,9 +334,12 @@ class DocumentService:
             if page_rec is None or page_rec.ocr_json_path is None:
                 raise LookupError(f"Page {page_number} not found for document '{doc_id}'")
 
-            ocr_doc = OCRDocumentResult.model_validate_json(
-                Path(page_rec.ocr_json_path).read_text(encoding="utf-8")
+            ocr_doc = reconstruct_ocr_document(
+                OCRDocumentResult.model_validate_json(
+                    Path(page_rec.ocr_json_path).read_text(encoding="utf-8")
+                )
             )
+            kv_pairs = extract_key_value_pairs(ocr_doc)
             return DocumentPageOCRResponse(
                 document_id=doc_id,
                 page_number=page_number,
@@ -344,6 +348,7 @@ class DocumentService:
                 lines=ocr_doc.lines,
                 quality=ocr_doc.quality,
                 image_url=f"/api/documents/{doc_id}/pages/{page_number}/image",
+                key_value_pairs=kv_pairs,
             )
 
     def get_page_image_path(self, doc_id: str, page_number: int) -> Path:
@@ -359,6 +364,15 @@ class DocumentService:
                 raise LookupError(f"Rendered page image missing on disk: {img_path}")
             return img_path
 
+    def clear_qa_history(self, doc_id: str) -> None:
+        with self.session_factory() as session:
+            record = session.get(DocumentRecord, doc_id)
+            if record is None:
+                raise LookupError(f"Document not found: {doc_id}")
+            record.qa_history.clear()
+            record.updated_at = utc_now()
+            session.commit()
+
     def ask_question(self, doc_id: str, request: QARequest) -> QAResponse:
         with self.session_factory() as session:
             record = session.get(DocumentRecord, doc_id)
@@ -368,19 +382,42 @@ class DocumentService:
                 raise RuntimeError(
                     f"Document '{doc_id}' is not ready for QA (status={record.status})"
                 )
-            page_rec = next((p for p in record.pages if p.page_number == request.page_number), None)
-            if page_rec is None or page_rec.ocr_json_path is None:
-                raise LookupError(
-                    f"Page {request.page_number} not found for document '{doc_id}'"
+            sorted_pages = sorted(record.pages, key=lambda p: p.page_number)
+            if request.page_number is not None:
+                page_rec = next(
+                    (p for p in sorted_pages if p.page_number == request.page_number), None
                 )
-            img_path = Path(page_rec.image_path)
-            ocr_path = Path(page_rec.ocr_json_path)
+                if page_rec is None or page_rec.ocr_json_path is None:
+                    raise LookupError(
+                        f"Page {request.page_number} not found for document '{doc_id}'"
+                    )
+                page_inputs = [
+                    (
+                        page_rec.page_number,
+                        Path(page_rec.image_path),
+                        Path(page_rec.ocr_json_path),
+                    )
+                ]
+            else:
+                page_inputs = [
+                    (p.page_number, Path(p.image_path), Path(p.ocr_json_path))
+                    for p in sorted_pages
+                    if p.ocr_json_path is not None
+                ]
+                if not page_inputs:
+                    raise LookupError(f"No extracted pages found for document '{doc_id}'")
 
-        ocr_doc = OCRDocumentResult.model_validate_json(ocr_path.read_text(encoding="utf-8"))
-        pipeline_resp, eff_low, eff_high, conversational_reply = (
-            self.inference_service.answer_page_question(
-                ocr_doc=ocr_doc,
-                image_path=img_path,
+        loaded_pages = [
+            (
+                pnum,
+                OCRDocumentResult.model_validate_json(ocr_path.read_text(encoding="utf-8")),
+                img_path,
+            )
+            for pnum, img_path, ocr_path in page_inputs
+        ]
+        target_page, pipeline_resp, eff_low, eff_high, conversational_reply = (
+            self.inference_service.answer_document_question(
+                pages=loaded_pages,
                 question=request.question.strip(),
                 tau_low=request.tau_low,
                 tau_high=request.tau_high,
@@ -393,7 +430,7 @@ class DocumentService:
         qa_response = QAResponse(
             query_id=query_id,
             document_id=doc_id,
-            page_number=request.page_number,
+            page_number=target_page,
             question=request.question.strip(),
             predicted_answer=rec.predicted_answer,
             conversational_reply=conversational_reply,
@@ -417,7 +454,7 @@ class DocumentService:
                 QAHistoryRecord(
                     id=query_id,
                     document_id=doc_id,
-                    page_number=request.page_number,
+                    page_number=target_page,
                     question=qa_response.question,
                     predicted_answer=qa_response.predicted_answer,
                     decision=qa_response.decision,

@@ -82,6 +82,13 @@ export interface DocumentSummary {
   query_count: number
 }
 
+export interface ExtractedKeyValuePair {
+  key: string
+  value: string
+  anchor_box?: BoundingBox | null
+  answer_box?: BoundingBox | null
+}
+
 export interface DocumentPageOCRResponse {
   document_id: string
   page_number: number
@@ -90,11 +97,12 @@ export interface DocumentPageOCRResponse {
   lines: OCRLine[]
   quality: DocumentQualityMetrics
   image_url: string
+  key_value_pairs?: ExtractedKeyValuePair[]
 }
 
 export interface QARequest {
   question: string
-  page_number: number
+  page_number?: number | null
   tau_low?: number
   tau_high?: number
 }
